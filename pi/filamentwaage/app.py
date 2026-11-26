@@ -105,6 +105,7 @@ class Anwendung:
         self.sorten: list[modell.Sorte] = []
         self.lager_version = 0
         self.leerspulen: list[dict] = []  # Auswahl beim Wiegen, kommt vom SchichtLohn-Server
+        self.leerspulen_tag: dict = {}    # gemerkte Leerspule je NFC-Chip {UID: Name}
         self.ha_ok = False
         self.meldungen = deque(maxlen=20)
         self.meldung_id = 0
@@ -138,12 +139,12 @@ class Anwendung:
             return
         self._lager_setzen(self.ha.lager_laden())
         try:
-            liste = self.ha.leerspulen()
+            liste, je = self.ha.leerspulen()
         except HaFehler:
-            liste = None  # Home Assistant statt SchichtLohn: die Oberfläche nimmt ihre Standardliste
-        if liste is not None and liste != self.leerspulen:
+            liste, je = None, None  # Home Assistant statt SchichtLohn: die Oberfläche nimmt ihre Standardliste
+        if liste is not None and (liste != self.leerspulen or je != self.leerspulen_tag):
             with self.lock:
-                self.leerspulen = liste
+                self.leerspulen, self.leerspulen_tag = liste, je
                 self.lager_version += 1
 
     def _aendern(self, sorte_uid, funktion):
@@ -192,11 +193,15 @@ class Anwendung:
                 if art == "leerspule":
                     if self.demo_ohne_ha:
                         raise HaFehler("Leerspulen speichern geht nur mit dem SchichtLohn-Server")
-                    liste = self.ha.leerspulen({"name": d["name"], "g": int(d["g"])})
+                    if d.get("tag"):
+                        liste, je = self.ha.leerspulen(tag={"uid": d["tag"], "name": d["name"]})
+                        text = ""
+                    else:
+                        liste, je = self.ha.leerspulen({"name": d["name"], "g": int(d["g"])})
+                        text = f"{d['name']} ({int(d['g'])} g) gespeichert"
                     with self.lock:
-                        self.leerspulen = liste
+                        self.leerspulen, self.leerspulen_tag = liste, je
                         self.lager_version += 1
-                    text = f"{d['name']} ({int(d['g'])} g) gespeichert"
                 elif art == "laden":
                     if not (self.demo_ohne_ha and self.sorten):
                         self._laden()
@@ -315,7 +320,8 @@ class Anwendung:
 
     def lager(self):
         with self.lock:
-            return {"version": self.lager_version, "sorten": [s.als_dict() for s in self.sorten], "leerspulen": list(self.leerspulen)}
+            return {"version": self.lager_version, "sorten": [s.als_dict() for s in self.sorten], "leerspulen": list(self.leerspulen),
+                    "leerspulen_tag": dict(self.leerspulen_tag)}
 
 
 _IP = {"t": 0, "ip": ""}
@@ -476,6 +482,9 @@ def handler_fuer(app: Anwendung):
                 app.auftrag("spulen", sorte=d["sorte"], delta=int(d["delta"]))
             elif pfad == "/api/feld":
                 app.auftrag("feld", sorte=d["sorte"], feld=str(d.get("feld", "")), wert=str(d.get("wert", "")))
+            elif pfad == "/api/leerspule" and d.get("tag"):
+                # Leerspule zu diesem NFC-Chip merken (name "" = wieder automatisch)
+                app.auftrag("leerspule", tag=str(d["tag"]).upper()[:32], name=str(d.get("name", "")).strip()[:40], g=0)
             elif pfad == "/api/leerspule":
                 name, g = str(d.get("name", "")).strip()[:40], int(d.get("g") or 0)
                 if not name or not 0 < g < 1500:

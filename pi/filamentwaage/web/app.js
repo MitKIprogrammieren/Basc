@@ -12,7 +12,8 @@ const S = {
   seite: "wiegen",
   auswahlUid: "",         // per Hand gewählte Sorte für die Spule auf dem Teller
   leerspulen: [],         // Leerspulen zur Auswahl (vom SchichtLohn-Server, sonst LEERSPULEN_STD)
-  spuleWahl: "",          // per Hand gewählte leere Spule (Name) – gilt, bis die Spule vom Teller kommt
+  spuleWahl: "",          // per Hand gewählte leere Spule (Name) – gilt, bis die Spule vom Teller kommt (Rollen ohne Chip)
+  leerspulenTag: {},      // gemerkte Leerspule je NFC-Chip {UID: Name} – gilt bei jedem Auflegen
   spuleWarDa: false,
   auswahlModus: false,
   auswahlTag: "",
@@ -262,7 +263,7 @@ function wiegen() {
   S.spuleWarDa = da;
   let sorte = findeNfc(tag);
   if (!sorte && S.auswahlUid) sorte = findeUid(S.auswahlUid);
-  const gewaehlt = spuleGewaehlt();
+  const gewaehlt = spuleGewaehlt(tag);
   const leer = gewaehlt ? gewaehlt.g : leerFuer(sorte, bambu, z);
   S.leerAuto = leerFuer(sorte, bambu, z);
   const brutto = Math.round(z.brutto_g);
@@ -1419,7 +1420,9 @@ function spuleKurz(n) {
   const k = String(n).split(/\s+/).filter((w) => !/^(lab|\(.*\)|(mehrweg|papp|kunststoff|leer)?spule)$/i.test(w)).join(" ");
   return (k || n).length > 16 ? (k || n).slice(0, 15) + "…" : k || n;
 }
-function spuleGewaehlt() { return S.spuleWahl ? leerspulen().find((x) => x.name === S.spuleWahl) || null : null; }
+// Rolle mit Chip: die zu diesem Chip gemerkte Spule; ohne Chip: die per Hand gewählte
+function spuleName(tag) { return tag ? (S.leerspulenTag || {})[String(tag).toUpperCase()] || "" : S.spuleWahl; }
+function spuleGewaehlt(tag) { const n = spuleName(tag); return n ? leerspulen().find((x) => x.name === n) || null : null; }
 function leerDialog(modus) {
   S.leerModus = modus || "liste";
   const z = S.z || {};
@@ -1433,10 +1436,13 @@ function leerDialog(modus) {
     setTimeout(() => $("leer-name") && $("leer-name").focus(), 0);
   } else {
     const auto = S.leerAuto ?? z.leer_standard_g ?? 250;
+    const tag = S.aktiv && S.aktiv.tag;
+    const wahl = spuleName(tag);
     const zeile = (wert, text, g, an) => `<button class="leer-zeile${an ? " an" : ""}" data-lw="w" data-n="${esc(wert)}"><span class="ellipse">${an ? "✓ " : ""}${text}</span><b>${gramm(g)}</b></button>`;
     $("leer-box").innerHTML = `<span class="name20">Welche leere Spule?</span>
-      <div class="leer-liste">${zeile("", 'Automatisch <span class="sub14">(Sorte / Hersteller)</span>', auto, !S.spuleWahl)}
-        ${leerspulen().map((x) => zeile(x.name, esc(x.name), x.g, S.spuleWahl === x.name)).join("")}</div>
+      ${tag ? '<span class="sub14">Wird zu diesem NFC-Chip gemerkt – beim nächsten Auflegen automatisch.</span>' : ""}
+      <div class="leer-liste">${zeile("", 'Automatisch <span class="sub14">(Sorte / Hersteller)</span>', auto, !wahl)}
+        ${leerspulen().map((x) => zeile(x.name, esc(x.name), x.g, wahl === x.name)).join("")}</div>
       <div class="reihe gap10"><button class="knopf rahmen h50 wachsen" data-lw="neu">+ Leere Spule wiegen</button><button class="knopf primaer h50 wachsen" data-lw="zu">Fertig</button></div>`;
   }
   $("leer-dlg").classList.remove("versteckt");
@@ -1450,7 +1456,16 @@ $("leer-dlg").onclick = async (e) => {
   const w = b.dataset.lw;
   if (w === "zu") return leerZu();
   if (w === "liste") { tastatur(false); return leerDialog("liste"); }
-  if (w === "w") { S.spuleWahl = b.dataset.n; S.karteSchluessel = ""; wiegen(); return leerZu(); }
+  if (w === "w") {
+    const tag = S.aktiv && S.aktiv.tag;
+    if (tag) {  // zum Chip merken (SchichtLohn), sofort hier übernehmen
+      const k = String(tag).toUpperCase();
+      S.leerspulenTag = Object.assign({}, S.leerspulenTag);
+      if (b.dataset.n) S.leerspulenTag[k] = b.dataset.n; else delete S.leerspulenTag[k];
+      post("/api/leerspule", { tag: k, name: b.dataset.n });
+    } else S.spuleWahl = b.dataset.n;
+    S.karteSchluessel = ""; wiegen(); return leerZu();
+  }
   if (w === "neu") {
     if (!leerWiegbar()) return meldung("Leere Spule auflegen und warten, bis die Waage ruhig ist", true);
     return leerDialog("neu");
@@ -1963,6 +1978,7 @@ async function lagerLaden() {
   }
   S.sorten = d.sorten;
   if (Array.isArray(d.leerspulen)) S.leerspulen = d.leerspulen;
+  if (d.leerspulen_tag && typeof d.leerspulen_tag === "object") S.leerspulenTag = d.leerspulen_tag;
   S.lagerVersion = d.version;
   S.karteSchluessel = "";
   etLaden();

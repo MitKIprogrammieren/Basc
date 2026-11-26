@@ -62,6 +62,7 @@ std::shared_ptr<const std::string> g_lager_json = std::make_shared<const std::st
 bool g_ha_ok = false;
 bool g_fs_ok = false;
 std::string g_leerspulen = "[]";  // Leerspulen zur Auswahl beim Wiegen (vom SchichtLohn-Server, JSON-Liste)
+std::string g_leerspulen_tag = "{}";  // gemerkte Leerspule je NFC-Chip ({"UID": "Name"})
 
 struct Meldung {
     String text;
@@ -153,7 +154,7 @@ void einst_json(JsonDocument& d) {
 }
 
 // ---------------------------------------------------------------- Home Assistant (eigener Task)
-enum class Art { LADEN, REST, SPULEN, ZUORDNEN, TEST, FELD, LEERSPULE };
+enum class Art { LADEN, REST, SPULEN, ZUORDNEN, TEST, FELD, LEERSPULE, LEERSPULE_TAG };
 struct Auftrag {
     Art art;
     std::string sorte, tag;
@@ -226,10 +227,12 @@ void ams_nach_cache() {
     g_ams_json = j;
 }
 
-std::shared_ptr<const std::string> lager_als_json(const Lager& lager, int version, const std::string& leerspulen) {
+std::shared_ptr<const std::string> lager_als_json(const Lager& lager, int version, const std::string& leerspulen,
+                                                  const std::string& je_tag) {
     auto s = std::make_shared<std::string>();
-    s->reserve(lager.sorten.size() * 700 + leerspulen.size() + 96);
-    *s += "{\"version\":" + std::to_string(version) + ",\"leerspulen\":" + leerspulen + ",\"sorten\":[";
+    s->reserve(lager.sorten.size() * 700 + leerspulen.size() + je_tag.size() + 128);
+    *s += "{\"version\":" + std::to_string(version) + ",\"leerspulen\":" + leerspulen + ",\"leerspulen_tag\":" + je_tag +
+          ",\"sorten\":[";
     bool erstes = true;
     for (const Filament& f : lager.sorten) {  // Sorte für Sorte, damit nie das ganze Lager als JsonDocument im Speicher liegt
         JsonDocument d;
@@ -241,6 +244,21 @@ std::shared_ptr<const std::string> lager_als_json(const Lager& lager, int versio
         *s += teil;
     }
     *s += "]}";
+    return s;
+}
+
+// {"je_tag":{"UID":"Name"}} → geprüftes JSON-Objekt; bei Unsinn bleibt das bisherige
+std::string je_tag_aus_antwort(const std::string& antwort, const std::string& bisher) {
+    JsonDocument d;
+    if (deserializeJson(d, antwort) || !d["je_tag"].is<JsonObjectConst>()) return bisher;
+    JsonDocument aus;
+    JsonObject o = aus.to<JsonObject>();
+    for (JsonPairConst p : d["je_tag"].as<JsonObjectConst>()) {
+        const char* n = p.value() | "";
+        if (*n && strlen(n) <= 120 && strlen(p.key().c_str()) <= 32 && o.size() < 200) o[p.key().c_str()] = n;
+    }
+    std::string s;
+    serializeJson(aus, s);
     return s;
 }
 
@@ -269,19 +287,24 @@ bool laden(std::string& fehler) {
     Lager neu;
     if (!ha.lager_laden(neu, fehler)) return false;
     int version;
-    std::string leer;
+    std::string leer, je_tag;
     {
         std::lock_guard<std::mutex> l(g_mx);
         version = g_lager_version + 1;
         leer = g_leerspulen;
+        je_tag = g_leerspulen_tag;
     }
     {  // Leerspulen-Liste: nur der SchichtLohn-Server kennt sie, Home Assistant antwortet mit 404 → alte Liste bleibt
         std::string antwort, egal;
-        if (ha.anfrage("/api/leerspulen", "{}", antwort, egal)) leer = leerspulen_aus_antwort(antwort, leer);
+        if (ha.anfrage("/api/leerspulen", "{}", antwort, egal)) {
+            leer = leerspulen_aus_antwort(antwort, leer);
+            je_tag = je_tag_aus_antwort(antwort, je_tag);
+        }
     }
-    auto json = lager_als_json(neu, version, leer);
+    auto json = lager_als_json(neu, version, leer, je_tag);
     std::lock_guard<std::mutex> l(g_mx);
     g_leerspulen = leer;
+    g_leerspulen_tag = je_tag;
     g_lager = std::move(neu);
     g_lager_json = json;
     g_lager_version = version;
@@ -635,6 +658,17 @@ void arbeiter(void*) {
                 ok = client_fuer(ha_cfg(), ha, fehler) && ha.anfrage("/api/leerspulen", body, antwort, fehler);
                 if (!ok && fehler.find("404") != std::string::npos) fehler = "Leerspulen speichern geht nur mit dem SchichtLohn-Server";
                 if (ok) text = a->sorte + " (" + std::to_string(a->zahl) + " g) gespeichert";
+                break;
+            }
+            case Art::LEERSPULE_TAG: {  // Leerspule zu einem NFC-Chip merken (sorte = Chip-Nummer, tag = Spulenname, "" = automatisch)
+                HaClient ha;
+                JsonDocument b;
+                b["tag"]["uid"] = a->sorte.c_str();
+                b["tag"]["name"] = a->tag.c_str();
+                std::string body, antwort;
+                serializeJson(b, body);
+                ok = client_fuer(ha_cfg(), ha, fehler) && ha.anfrage("/api/leerspulen", body, antwort, fehler);
+                if (!ok && fehler.find("404") != std::string::npos) fehler = "Spule merken geht nur mit dem SchichtLohn-Server";
                 break;
             }
             case Art::FELD:
@@ -1260,6 +1294,13 @@ void routen() {
     post("/api/leerspule", [](AsyncWebServerRequest* r, JsonObject o) {
         String name = String(o["name"] | "");
         name.trim();
+        String tag = String(o["tag"] | "");
+        if (tag.length()) {  // Leerspule zu diesem Chip merken
+            tag.toUpperCase();
+            if (tag.length() <= 32 && name.length() <= 120) auftrag(Art::LEERSPULE_TAG, tag.c_str(), name.c_str());
+            angenommen(r);
+            return;
+        }
         int g = o["g"] | 0;
         if (!name.length() || name.length() > 120 || g <= 0 || g >= 1500) {
             JsonDocument d;

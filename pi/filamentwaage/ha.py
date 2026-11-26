@@ -49,15 +49,23 @@ class HaClient:
         except (ValueError, AttributeError) as e:
             raise HaFehler(f"Antwort nicht lesbar – gibt es {self.todo}?") from e
 
-    def leerspulen(self, neu=None):
+    def leerspulen(self, neu=None, tag=None):
         """Leerspulen zur Auswahl beim Wiegen – gibt es nur beim SchichtLohn-Server (Home Assistant kennt sie nicht).
-        Mit neu={"name": …, "g": …} wird eine Spule dort gespeichert."""
-        antwort = self._post("/api/leerspulen", {"neu": neu} if neu else {})
+        Mit neu={"name": …, "g": …} wird eine Spule dort gespeichert, mit tag={"uid": …, "name": …} die Spule
+        zu einem NFC-Chip gemerkt. Liefert (Liste, {Chip-Nummer: Spulenname})."""
+        rumpf = {}
+        if neu:
+            rumpf["neu"] = neu
+        if tag:
+            rumpf["tag"] = tag
+        antwort = self._post("/api/leerspulen", rumpf)
         liste = (antwort or {}).get("leerspulen") if isinstance(antwort, dict) else None
         if not isinstance(liste, list):
             raise HaFehler("Leerspulen-Liste nicht lesbar")
-        return [{"name": str(x.get("name", ""))[:40], "g": int(x.get("g") or 0)} for x in liste
-                if isinstance(x, dict) and x.get("name") and 0 < int(x.get("g") or 0) < 1500]
+        je = antwort.get("je_tag") if isinstance(antwort.get("je_tag"), dict) else {}
+        return ([{"name": str(x.get("name", ""))[:40], "g": int(x.get("g") or 0)} for x in liste
+                 if isinstance(x, dict) and x.get("name") and 0 < int(x.get("g") or 0) < 1500],
+                {str(k).upper(): str(v) for k, v in je.items() if k and v})
 
     def beschreibung_setzen(self, item_uid, beschreibung):
         self._post("/api/services/todo/update_item",
