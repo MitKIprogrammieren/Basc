@@ -13,8 +13,8 @@ from .const import CONF_ADDRESS, CONF_MODELL, DOMAIN, STANDARD_MODELL, modell_au
 from .drucker import M20Drucker
 from .http import DruckView
 
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
-VERSION = "1.3.0"
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.NUMBER]
+VERSION = "1.5.0"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

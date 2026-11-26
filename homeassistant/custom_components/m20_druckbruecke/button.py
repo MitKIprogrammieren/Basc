@@ -19,7 +19,7 @@ class Testdruck(M20Entity, ButtonEntity):
         super().__init__(d, "testdruck", "Testdruck")
 
     async def async_press(self) -> None:
-        test = TEST if self.drucker.sprache == "tspl" else escpos_test(self.drucker.kopf_px)
+        test = TEST if self.drucker.sprache == "tspl" else escpos_test(self.drucker.kopf_px, **self.drucker.escpos_lage())
         if not self.drucker.auftrag_annehmen(test, "Testdruck"):
             raise HomeAssistantError("Drucker ist noch beschäftigt")
 

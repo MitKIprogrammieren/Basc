@@ -35,6 +35,8 @@ class M20Drucker:
         self.modell = modell if modell in MODELLE else STANDARD_MODELL
         m = MODELLE[self.modell]
         self.name, self.sprache, self.dpi, self.kopf_px = m["name"], m["sprache"], m["dpi"], m["kopf_px"]
+        self.rechts_mm = m.get("rechts_mm")
+        self.versatz_mm = 0  # einstellbar über die Entität „Versatz“
         self.info: dict[str, str] = {}
         self.letzter = "noch nichts gedruckt"
         self.ok: bool | None = None
@@ -53,10 +55,20 @@ class M20Drucker:
         self.verlauf = d.get("eintraege", [])
         self.gesamt = int(d.get("gesamt", 0))
         self.info = d.get("info", {})
+        self.versatz_mm = int(d.get("versatz_mm", 0))
+
+    def versatz_setzen(self, mm: int) -> None:
+        self.versatz_mm = max(-20, min(20, int(mm)))
+        self._speichern()
+
+    def escpos_lage(self) -> dict:
+        """Wo das Bild auf dem Druckkopf landet (für escpos_auftrag/escpos_test)."""
+        return {"rechts_mm": self.rechts_mm, "versatz_mm": self.versatz_mm}
 
     def _speichern(self) -> None:
         self._store.async_delay_save(
-            lambda: {"eintraege": self.verlauf[-200:], "gesamt": self.gesamt, "info": self.info}, 2
+            lambda: {"eintraege": self.verlauf[-200:], "gesamt": self.gesamt, "info": self.info,
+                     "versatz_mm": self.versatz_mm}, 2
         )
 
     @callback

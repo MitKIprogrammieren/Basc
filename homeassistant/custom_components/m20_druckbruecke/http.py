@@ -114,7 +114,7 @@ class DruckView(HomeAssistantView):
             self.hass.async_create_task(drucker.async_infos())
             return _antwort({"ok": True, "text": "Frage den Drucker ab …"})
         if aktion == "test":
-            auftrag = TEST if drucker.sprache == "tspl" else escpos_test(drucker.kopf_px)
+            auftrag = TEST if drucker.sprache == "tspl" else escpos_test(drucker.kopf_px, **drucker.escpos_lage())
             titel = "Testdruck"
         elif aktion == "drucken":
             try:
@@ -128,7 +128,8 @@ class DruckView(HomeAssistantView):
                         300 if str(d.get("dpi")) == "300" else 203)
                 else:
                     auftrag = await self.hass.async_add_executor_job(
-                        escpos_auftrag, breite, hoehe, daten, d.get("dichte", 10), d.get("kopien", 1), drucker.kopf_px)
+                        escpos_auftrag, breite, hoehe, daten, d.get("dichte", 10), d.get("kopien", 1), drucker.kopf_px,
+                        drucker.rechts_mm, drucker.versatz_mm)
                 titel = str(d.get("titel") or "Etikett")[:80]
             except (KeyError, ValueError, TypeError) as e:
                 return _antwort({"ok": False, "text": "Etikett ungültig (%s)" % e}, 400)

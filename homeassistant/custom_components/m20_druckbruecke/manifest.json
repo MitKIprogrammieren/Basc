@@ -1,7 +1,7 @@
 {
   "domain": "m20_druckbruecke",
-  "name": "Druckbrücke Phomemo (M20 Pro, M110)",
-  "version": "1.4.0",
+  "name": "Druckbrücke Phomemo (M20 Pro, M110, M220)",
+  "version": "1.5.0",
   "config_flow": true,
   "dependencies": [
     "bluetooth_adapters",

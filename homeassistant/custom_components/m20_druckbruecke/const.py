@@ -12,14 +12,16 @@ UUID_ANTWORT = "0000ff03-0000-1000-8000-00805f9b34fb"
 API_PFAD = "/api/m20_druckbruecke"
 
 # Modelle: Kennung → Anzeigename, Druckersprache, Auflösung, Druckkopf in Punkten.
+# „rechts_mm“: Die Rolle läuft nicht mittig, sondern liegt an einer festen rechten Führung an (M220/M221).
+# Das Bild wird dann rechtsbündig gesetzt, so viele mm vor dem rechten Kopfende, wie die Führung innen liegt.
 # „tspl“ = M20 Pro (Text-Befehle, 300 dpi); „escpos“ = M110/M120/M220 … (Raster, 203 dpi).
 MODELLE = {
     "m20pro": {"name": "M20 Pro", "sprache": "tspl", "dpi": 300, "kopf_px": 384},
     "m110": {"name": "M110", "sprache": "escpos", "dpi": 203, "kopf_px": 384},
     "m120": {"name": "M120", "sprache": "escpos", "dpi": 203, "kopf_px": 384},
     "m200": {"name": "M200", "sprache": "escpos", "dpi": 203, "kopf_px": 576},
-    "m220": {"name": "M220", "sprache": "escpos", "dpi": 203, "kopf_px": 576},
-    "m221": {"name": "M221", "sprache": "escpos", "dpi": 203, "kopf_px": 576},
+    "m220": {"name": "M220", "sprache": "escpos", "dpi": 203, "kopf_px": 576, "rechts_mm": 4},
+    "m221": {"name": "M221", "sprache": "escpos", "dpi": 203, "kopf_px": 576, "rechts_mm": 4},
 }
 STANDARD_MODELL = "m20pro"
 
