@@ -49,6 +49,16 @@ class HaClient:
         except (ValueError, AttributeError) as e:
             raise HaFehler(f"Antwort nicht lesbar – gibt es {self.todo}?") from e
 
+    def leerspulen(self, neu=None):
+        """Leerspulen zur Auswahl beim Wiegen – gibt es nur beim SchichtLohn-Server (Home Assistant kennt sie nicht).
+        Mit neu={"name": …, "g": …} wird eine Spule dort gespeichert."""
+        antwort = self._post("/api/leerspulen", {"neu": neu} if neu else {})
+        liste = (antwort or {}).get("leerspulen") if isinstance(antwort, dict) else None
+        if not isinstance(liste, list):
+            raise HaFehler("Leerspulen-Liste nicht lesbar")
+        return [{"name": str(x.get("name", ""))[:40], "g": int(x.get("g") or 0)} for x in liste
+                if isinstance(x, dict) and x.get("name") and 0 < int(x.get("g") or 0) < 1500]
+
     def beschreibung_setzen(self, item_uid, beschreibung):
         self._post("/api/services/todo/update_item",
                    {"entity_id": self.todo, "item": item_uid, "description": beschreibung})

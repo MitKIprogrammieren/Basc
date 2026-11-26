@@ -104,6 +104,7 @@ class Anwendung:
         self.lock = threading.Lock()
         self.sorten: list[modell.Sorte] = []
         self.lager_version = 0
+        self.leerspulen: list[dict] = []  # Auswahl beim Wiegen, kommt vom SchichtLohn-Server
         self.ha_ok = False
         self.meldungen = deque(maxlen=20)
         self.meldung_id = 0
@@ -136,6 +137,14 @@ class Anwendung:
                 self._lager_setzen(modell.lager_aus_antwort(json.load(f), "todo.filament"))
             return
         self._lager_setzen(self.ha.lager_laden())
+        try:
+            liste = self.ha.leerspulen()
+        except HaFehler:
+            liste = None  # Home Assistant statt SchichtLohn: die Oberfläche nimmt ihre Standardliste
+        if liste is not None and liste != self.leerspulen:
+            with self.lock:
+                self.leerspulen = liste
+                self.lager_version += 1
 
     def _aendern(self, sorte_uid, funktion):
         if self.demo_ohne_ha:
@@ -180,7 +189,15 @@ class Anwendung:
                     for uid in andere:
                         self._aendern(uid, lambda b: modell.tag_entfernen(b, tag))
                     text = self._aendern(d["sorte"], lambda b: modell.tag_zuordnen(b, tag))
-                if art == "laden":
+                if art == "leerspule":
+                    if self.demo_ohne_ha:
+                        raise HaFehler("Leerspulen speichern geht nur mit dem SchichtLohn-Server")
+                    liste = self.ha.leerspulen({"name": d["name"], "g": int(d["g"])})
+                    with self.lock:
+                        self.leerspulen = liste
+                        self.lager_version += 1
+                    text = f"{d['name']} ({int(d['g'])} g) gespeichert"
+                elif art == "laden":
                     if not (self.demo_ohne_ha and self.sorten):
                         self._laden()
                 elif not self.demo_ohne_ha:
@@ -298,7 +315,7 @@ class Anwendung:
 
     def lager(self):
         with self.lock:
-            return {"version": self.lager_version, "sorten": [s.als_dict() for s in self.sorten]}
+            return {"version": self.lager_version, "sorten": [s.als_dict() for s in self.sorten], "leerspulen": list(self.leerspulen)}
 
 
 _IP = {"t": 0, "ip": ""}
@@ -459,6 +476,12 @@ def handler_fuer(app: Anwendung):
                 app.auftrag("spulen", sorte=d["sorte"], delta=int(d["delta"]))
             elif pfad == "/api/feld":
                 app.auftrag("feld", sorte=d["sorte"], feld=str(d.get("feld", "")), wert=str(d.get("wert", "")))
+            elif pfad == "/api/leerspule":
+                name, g = str(d.get("name", "")).strip()[:40], int(d.get("g") or 0)
+                if not name or not 0 < g < 1500:
+                    return self._json({"ok": False, "text": "Name und Gewicht (1–1499 g) angeben"}, 400)
+                app.meldung("Speichere Leerspule …")
+                app.auftrag("leerspule", name=name, g=g)
             elif pfad == "/api/etikett/drucken":
                 try:
                     app.etikett.drucken(d)

@@ -47,7 +47,7 @@
         <span id="proz" class="sub16">Spule auflegen</span>
         <div class="reihe gap8 mt8">
           <span id="chip-brutto" class="chip">Brutto 0 g</span>
-          <span id="chip-leer" class="chip">Leerspule 250 g</span>
+          <button id="chip-leer" class="chip chip-knopf" aria-label="Leere Spule wählen">Leerspule 250 g ▾</button>
         </div>
       </div>
     </section>
@@ -109,6 +109,9 @@
 
   <div id="toast" class="toast versteckt" role="status" aria-live="polite"></div>
   <div id="tastatur" class="tastatur versteckt" aria-label="Bildschirmtastatur"></div>
+  <div id="leer-dlg" class="qr versteckt" role="dialog" aria-label="Leere Spule wählen">
+    <div id="leer-box" class="qr-box leer-box"></div>
+  </div>
   <div id="qr" class="qr versteckt" role="dialog" aria-label="Am Handy einrichten">
     <div class="qr-box"><div id="qr-code"></div>
       <div class="spalte gap8"><span class="name20">Am Handy einrichten</span>

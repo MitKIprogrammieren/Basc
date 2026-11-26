@@ -11,6 +11,8 @@ const S = {
   lagerVersion: -1,
   seite: "wiegen",
   auswahlUid: "",         // per Hand gewählte Sorte für die Spule auf dem Teller
+  leerspulen: [],         // Leerspulen zur Auswahl (vom SchichtLohn-Server, sonst LEERSPULEN_STD)
+  spuleWahl: "",          // per Hand gewählte leere Spule (Name) – gilt, bis die Spule vom Teller kommt
   spuleWarDa: false,
   auswahlModus: false,
   auswahlTag: "",
@@ -256,11 +258,13 @@ function wiegen() {
   const bambuRoh = z.tag_r ? z.bambu_r : z.bambu_l;
   const bambu = bambuRoh && bambuRoh.uid === tag ? bambuRoh : null;
   const da = z.brutto_g >= SPULE_DA_G;
-  if (S.spuleWarDa && !da) S.auswahlUid = "";
+  if (S.spuleWarDa && !da) { S.auswahlUid = ""; S.spuleWahl = ""; }
   S.spuleWarDa = da;
   let sorte = findeNfc(tag);
   if (!sorte && S.auswahlUid) sorte = findeUid(S.auswahlUid);
-  const leer = leerFuer(sorte, bambu, z);
+  const gewaehlt = spuleGewaehlt();
+  const leer = gewaehlt ? gewaehlt.g : leerFuer(sorte, bambu, z);
+  S.leerAuto = leerFuer(sorte, bambu, z);
   const brutto = Math.round(z.brutto_g);
   const netto = Math.max(0, brutto - leer);
   const soll = sorte ? sorte.gewicht : (bambu && bambu.gewicht) || 1000;
@@ -283,7 +287,8 @@ function wiegen() {
     : !da ? "Spule auflegen" : fastLeer ? "Achtung: ±10 g möglich" : `${proz} % von ${gramm(soll)}${z.stabil ? "" : " · misst …"}`;
   $("proz").style.color = fastLeer ? "var(--orange-t)" : "";
   $("chip-brutto").textContent = `Brutto ${gramm(brutto)}`;
-  $("chip-leer").textContent = `Leerspule ${gramm(leer)}`;
+  $("chip-leer").textContent = gewaehlt ? `${spuleKurz(gewaehlt.name)} ${gramm(leer)} ▾` : `Leerspule ${gramm(leer)} ▾`;
+  $("chip-leer").classList.toggle("g", !!gewaehlt);
 
   const schluessel = [sorte ? sorte.uid + JSON.stringify(sorte) : "", tag, da, bambu ? JSON.stringify(bambu) : ""].join("|");
   if (schluessel === S.karteSchluessel) return;
@@ -1403,6 +1408,63 @@ function leerFuer(sorte, bambu, z) {
   }
   return z.leer_standard_g;
 }
+// ------------------------------------------------------------ Leere Spule wählen
+// Welche leere Spule unter dem Filament steckt, wählt man beim Wiegen aus einer Liste (z. B. Refill mal auf der
+// Marswork-, mal auf der Bambu-Spule). Die Liste pflegt SchichtLohn; ohne SchichtLohn gilt diese Standardliste.
+const LEERSPULEN_STD = [{ name: "Bambu Lab Mehrwegspule", g: 250 }, { name: "Bambu Lab HT-Spule (grau)", g: 216 },
+  { name: "Marswork Mehrwegspule", g: 200 }, { name: "Polymaker Pappspule", g: 140 }];
+function leerspulen() { return S.leerspulen && S.leerspulen.length ? S.leerspulen : LEERSPULEN_STD; }
+// Kurzname für den Chip unter der Zahl: „Marswork Mehrwegspule“ → „Marswork“, „Bambu Lab HT-Spule (grau)“ → „Bambu HT-Spule“
+function spuleKurz(n) {
+  const k = String(n).split(/\s+/).filter((w) => !/^(lab|\(.*\)|(mehrweg|papp|kunststoff|leer)?spule)$/i.test(w)).join(" ");
+  return (k || n).length > 16 ? (k || n).slice(0, 15) + "…" : k || n;
+}
+function spuleGewaehlt() { return S.spuleWahl ? leerspulen().find((x) => x.name === S.spuleWahl) || null : null; }
+function leerDialog(modus) {
+  S.leerModus = modus || "liste";
+  const z = S.z || {};
+  const neu = S.leerModus === "neu";
+  $("leer-dlg").classList.toggle("oben", neu);
+  if (neu) {
+    $("leer-box").innerHTML = `<span class="name20">Leere Spule speichern</span>
+      <span class="sub14">Liegt gerade: <b id="leer-neu-g">${gramm(Math.round(z.brutto_g || 0))}</b>${z.stabil ? "" : " · misst …"}</span>
+      <div class="feld"><input id="leer-name" data-tastatur="frei" inputmode="none" maxlength="40" autocomplete="off" placeholder="Name, z. B. Sunlu Kunststoffspule" aria-label="Name der Spule"></div>
+      <div class="reihe gap10"><button class="knopf rahmen h50 wachsen" data-lw="liste">Zurück</button><button class="knopf primaer h50 wachsen" data-lw="speichern">Speichern</button></div>`;
+    setTimeout(() => $("leer-name") && $("leer-name").focus(), 0);
+  } else {
+    const auto = S.leerAuto ?? z.leer_standard_g ?? 250;
+    const zeile = (wert, text, g, an) => `<button class="leer-zeile${an ? " an" : ""}" data-lw="w" data-n="${esc(wert)}"><span class="ellipse">${an ? "✓ " : ""}${text}</span><b>${gramm(g)}</b></button>`;
+    $("leer-box").innerHTML = `<span class="name20">Welche leere Spule?</span>
+      <div class="leer-liste">${zeile("", 'Automatisch <span class="sub14">(Sorte / Hersteller)</span>', auto, !S.spuleWahl)}
+        ${leerspulen().map((x) => zeile(x.name, esc(x.name), x.g, S.spuleWahl === x.name)).join("")}</div>
+      <div class="reihe gap10"><button class="knopf rahmen h50 wachsen" data-lw="neu">+ Leere Spule wiegen</button><button class="knopf primaer h50 wachsen" data-lw="zu">Fertig</button></div>`;
+  }
+  $("leer-dlg").classList.remove("versteckt");
+}
+function leerZu() { tastatur(false); $("leer-dlg").classList.add("versteckt"); }
+$("chip-leer").onclick = () => leerDialog("liste");
+$("leer-dlg").onclick = async (e) => {
+  if (e.target === $("leer-dlg")) return leerZu();
+  const b = e.target.closest("[data-lw]");
+  if (!b) return;
+  const w = b.dataset.lw;
+  if (w === "zu") return leerZu();
+  if (w === "liste") { tastatur(false); return leerDialog("liste"); }
+  if (w === "w") { S.spuleWahl = b.dataset.n; S.karteSchluessel = ""; wiegen(); return leerZu(); }
+  if (w === "neu") {
+    if (!leerWiegbar()) return meldung("Leere Spule auflegen und warten, bis die Waage ruhig ist", true);
+    return leerDialog("neu");
+  }
+  if (w === "speichern") {
+    const name = ($("leer-name").value || "").trim();
+    if (!name) return meldung("Gib der Spule einen Namen", true);
+    if (!leerWiegbar()) return meldung("Leere Spule auflegen und warten, bis die Waage ruhig ist", true);
+    const g = Math.round(S.z.brutto_g);
+    await post("/api/leerspule", { name, g });
+    S.leerspulen = [...leerspulen().filter((x) => x.name.toLowerCase() !== name.toLowerCase()), { name, g }];
+    leerZu();
+  }
+};
 function bambuHex(b) { return "#" + String(b.farbe || "808080").slice(0, 6).toLowerCase(); }
 function vorschlagFuerSlot(sl) {
   if (!sl || !sl.filament_id) return null;
@@ -1900,6 +1962,7 @@ async function lagerLaden() {
     return;
   }
   S.sorten = d.sorten;
+  if (Array.isArray(d.leerspulen)) S.leerspulen = d.leerspulen;
   S.lagerVersion = d.version;
   S.karteSchluessel = "";
   etLaden();
@@ -1917,6 +1980,7 @@ function zustand(z) {
   }
   if (S.seite === "wiegen") wiegen();
   else if (S.seite === "einst") einstMenue();
+  if ($("leer-neu-g")) $("leer-neu-g").textContent = gramm(Math.round(z.brutto_g || 0)) + (z.stabil ? "" : " …");
 }
 
 function verbinden() {
