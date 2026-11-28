@@ -5,9 +5,12 @@ const S = {
   seite: 'wiegen',
   einst: null, version: '', demo: false, plattform: '',
   sorten: [], lagerOk: false, lagerGrund: '', lagerStand: 0,
-  drucker: [], ausgeblendet: [],
+  drucker: [], ausgeblendet: [], abbuchungen: [], abbuchungAktiv: false, steuern: false, druckerGrund: '', druckerStand: 0,
   waage: { gramm: 0, stabil: false, kalibriert: false, tagL: '', tagR: '', verbunden: false },
-  ha: { verbunden: false, grund: '' },
+  quelle: { verbunden: false, grund: '', name: 'SchichtLohn', art: 'schichtlohn' },
+  leer: { liste: [], je: {}, ausSL: false },
+  spuleWahl: '',   // leere Spule ohne Chip, von Hand gewählt (gilt bis der Teller leer ist)
+  logos: {},       // Hersteller → data:-URL oder null
   protokoll: [],
 };
 const SEITEN = {};
@@ -21,7 +24,49 @@ const kg = (g) => (g >= 1000 ? `${(g / 1000).toLocaleString('de-DE', { maximumFr
 const zeit = () => new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const sorteNach = (uid) => S.sorten.find((s) => s.uid === uid) || null;
 const sorteFuerTag = (tag) => (tag ? S.sorten.find((s) => s.nfc.includes(tag)) || null : null);
-const leerG = (s) => (s && s.leer_g > 0 ? s.leer_g : Number(S.einst?.waage?.leerspule_g) || 250);
+// Leere Spule wie in der Waage (pi/filamentwaage/web/app.js leerFuer): eigenes Gewicht der Sorte, sonst Bambu-Spule
+// (Hochtemperatur-Materialien auf der leichteren grauen Spule), sonst der allgemeine Standard.
+const BAMBU_HT = /^(PA\d*|PAHT|PPA|PPS|PC)(-|\s|$)|^PET-CF/i;
+function leerG(sorte, bambu) {
+  if (sorte && sorte.leer_g > 0) return sorte.leer_g;
+  const w = S.einst?.waage || {};
+  const standard = Number(w.leerspule_g) || 250;
+  const istBambu = !!bambu || !!(sorte && (sorte.bambu_id || /bambu/i.test(sorte.hersteller || '')));
+  if (istBambu && Number(w.leer_bambu_g) > 0) {
+    const mat = String((bambu && (bambu.detail || bambu.typ)) || (sorte && sorte.material) || '').trim();
+    return BAMBU_HT.test(mat) && Number(w.leer_bambu_ht_g) > 0 ? Number(w.leer_bambu_ht_g) : Number(w.leer_bambu_g);
+  }
+  return standard;
+}
+const leerListe = () => (S.leer.liste && S.leer.liste.length ? S.leer.liste : []);
+// Rolle mit Chip: die zu diesem Chip gemerkte Spule; ohne Chip: die von Hand gewählte
+const spuleName = (tag) => (tag ? (S.leer.je || {})[String(tag).toUpperCase()] || '' : S.spuleWahl);
+const spuleGewaehlt = (tag) => { const n = spuleName(tag); return n ? leerListe().find((x) => x.name === n) || null : null; };
+// „Marswork Mehrwegspule“ → „Marswork“, „Bambu Lab HT-Spule (grau)“ → „Bambu HT-Spule“
+function spuleKurz(n) {
+  const k = String(n).split(/\s+/).filter((w) => !/^(lab|\(.*\)|(mehrweg|papp|kunststoff|leer)?spule)$/i.test(w)).join(' ');
+  return (k || n).length > 18 ? (k || n).slice(0, 17) + '…' : k || n;
+}
+
+// ------------------------------------------------------------ Herstellerlogos (mitgeliefert, aus pi/hersteller)
+async function logoLaden(h) {
+  if (!h || h in S.logos) return S.logos[h] || null;
+  S.logos[h] = null;
+  try { S.logos[h] = await window.fl.logo_holen({ hersteller: h }); } catch { /* ohne Logo */ }
+  return S.logos[h];
+}
+async function logosLaden() {
+  const neu = [...new Set(S.sorten.map((s) => s.hersteller).filter((h) => h && !(h in S.logos)))];
+  if (!neu.length) return false;
+  await Promise.all(neu.map(logoLaden));
+  return true;
+}
+window.etikettLogo = logoLaden;
+/** Logo des Herstellers (hell auf dunkel), sonst der Name */
+function marke(h, hoehe = 18) {
+  const u = S.logos[h];
+  return u ? `<img class="logo-bild" src="${u}" alt="${esc(h)}" title="${esc(h)}" style="height:${hoehe}px">` : `<span>${esc(h)}</span>`;
+}
 const hellig = (hex) => {
   const n = parseInt((hex || '#888888').slice(1), 16);
   return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
@@ -79,13 +124,13 @@ function sorteZeile(s, extra = '') {
   const angebrochen = s.reste.length ? `<span class="chip o">${s.reste.length} angebrochen</span>` : '';
   return `<div class="swatch s30" style="background:${esc(s.hex)}"></div>
     <div class="spalte gap4 wachsen minw0"><span class="ellipse" style="font-weight:700">${esc(s.kurzname)}</span>
-      <span class="sub12 ellipse">${esc(s.hersteller)}${s.besonderheiten.length ? ' · ' + esc(s.besonderheiten.join(', ')) : ''}</span></div>
+      <span class="sub12 ellipse">${esc(s.hersteller)}${s.besonderheiten.length ? ' · ' + esc(s.besonderheiten.join(', ')) : ''}${s.ort ? ' · ' + esc(s.ort) : ''}</span></div>
     ${angebrochen}${extra}<span class="sub12" style="width:70px;text-align:right">${kg(s.bestand_g)}</span>`;
 }
 
 function treffer(s, q) {
   if (!q) return true;
-  const t = `${s.summary} ${s.hersteller} ${s.material} ${s.farbe} ${s.besonderheiten.join(' ')} ${s.bambu_id} ${s.fcode} ${s.codes.join(' ')} ${s.nfc.join(' ')}`.toLowerCase();
+  const t = `${s.summary} ${s.kurzname} ${s.hersteller} ${s.material} ${s.farbe} ${s.besonderheiten.join(' ')} ${s.bambu_id} ${s.fcode} ${s.ort} ${s.sl_id || ''} ${s.codes.join(' ')} ${s.nfc.join(' ')}`.toLowerCase();
   return q.toLowerCase().split(/\s+/).every((w) => t.includes(w));
 }
 
@@ -146,14 +191,14 @@ $('#navi').addEventListener('click', (e) => {
 function statusZeichnen() {
   const w = S.waage;
   const art = S.einst?.waage?.art;
-  const waageText = art === 'aus' ? 'aus' : w.verbunden ? (art === 'pi' ? 'über Pad 7' : art === 'tcp' ? 'direkt' : 'Demo') : 'getrennt';
-  const haPunkt = S.demo ? 'warn' : S.ha.verbunden ? 'an' : 'aus';
+  const waageText = art === 'aus' ? 'aus' : w.verbunden ? (art === 'tcp' ? 'direkt' : w.ueberWlan ? 'im WLAN' : 'Demo') : 'getrennt';
+  const haPunkt = S.demo ? 'warn' : S.quelle.verbunden ? 'an' : 'aus';
   $('#status-block').innerHTML = `
-    <div class="status-zeile"><span class="dot ${haPunkt}"></span>Home Assistant<b>${S.demo ? 'Demo' : S.ha.verbunden ? 'verbunden' : 'getrennt'}</b></div>
+    <div class="status-zeile"><span class="dot ${haPunkt}"></span>${esc(S.quelle.name)}<b>${S.demo ? 'Demo' : S.quelle.verbunden ? 'verbunden' : 'getrennt'}</b></div>
     <div class="status-zeile"><span class="dot ${w.verbunden ? 'an' : art === 'aus' ? '' : 'aus'}"></span>Waage<b>${waageText}</b></div>
     <div class="status-zeile"><span class="dot ${w.tagL ? 'an' : ''}"></span>NFC L<span class="dot ${w.tagR ? 'an' : ''}" style="margin-left:14px"></span>NFC R</div>
-    ${S.demo ? '<span class="demo-hinweis">Demo mit Beispieldaten – trag unter Einstellungen dein Home-Assistant-Token ein.</span>' : ''}
-    ${!S.demo && !S.ha.verbunden && S.ha.grund ? `<span class="demo-hinweis" style="color:#ff8a80">${esc(S.ha.grund)}</span>` : ''}`;
+    ${S.demo ? '<span class="demo-hinweis">Demo mit Beispieldaten – unter Einstellungen SchichtLohn oder Home Assistant eintragen.</span>' : ''}
+    ${!S.demo && !S.quelle.verbunden && S.quelle.grund ? `<span class="demo-hinweis" style="color:#ff8a80">${esc(S.quelle.grund)}</span>` : ''}`;
 }
 
 function zeigen(seite) {

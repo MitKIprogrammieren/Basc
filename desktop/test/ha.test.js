@@ -1,41 +1,50 @@
 'use strict';
-// Home-Assistant-Anbindung gegen ein nachgebautes HA: Lager lesen, Rest schreiben, Dienstaufruf
+// Gegenstelle gegen eine nachgebaute REST-API: Lager lesen, Rest schreiben, AMS-Vorlage, Leerspulen (SchichtLohn)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Ha } = require('../services/ha');
+const { Gegenstelle, istSchichtLohn } = require('../services/gegenstelle');
 const modell = require('../services/modell');
+const ams = require('../services/ams');
 const mock = require('./mock-ha');
 
-const bereit = (ha) => new Promise((ja, nein) => {
-  ha.once('bereit', ja);
-  ha.on('status', (s) => { if (!s.verbunden && s.grund) nein(new Error(s.grund)); });
-});
-
-test('Lager lesen und Rest zurückschreiben', async () => {
+test('Lager lesen, Rest zurückschreiben, AMS', async () => {
   const m = await mock.starten();
-  const ha = new Ha();
-  const p = bereit(ha);
-  ha.konfigurieren({ url: m.url, token: 'geheim' });
-  await p;
-  const sorten = modell.lagerAusItems(await ha.todoEintraege('todo.filament'));
+  const g = new Gegenstelle({ url: m.url, token: 'geheim' });
+  const sorten = modell.lagerAusItems(await g.todoItems());
   assert.equal(sorten.length, 25);
   const bg = modell.findeNfc(sorten, '04C0FFEE112233');
   const a = modell.restSpeichern(bg.beschreibung, 540, '04C0FFEE112233');
-  await ha.todoBeschreibung('todo.filament', bg.uid, a.beschreibung);
-  const neu = modell.findeUid(modell.lagerAusItems(await ha.todoEintraege('todo.filament')), bg.uid);
+  await g.beschreibungSetzen(bg.uid, a.beschreibung);
+  const neu = modell.findeUid(modell.lagerAusItems(await g.todoItems()), bg.uid);
   assert.deepEqual(neu.reste, [540]);
-  assert.deepEqual(neu.waage, { '04C0FFEE112233': 540 });
-  await ha.dienst('bambu_lab', 'set_filament', { entity_id: 'sensor.x', tray_info_idx: 'GFA00' });
-  assert.ok(m.aufrufe.some((x) => x.domain === 'bambu_lab' && x.service === 'set_filament'));
-  await assert.rejects(ha.todoBeschreibung('todo.filament', 'gibtsnicht', '{}'), /Unable to find/);
-  ha.beenden(); m.schliessen();
+  const d = ams.amsAufbereiten(await g.vorlage(ams.AMS_VORLAGE));
+  assert.ok(d.drucker.length >= 1);
+  await assert.rejects(g.beschreibungSetzen('gibtsnicht', '{}'), /Unable to find/);
+  await assert.rejects(g.leerspulen(), /404/);
+  m.schliessen();
 });
 
 test('falsches Token wird gemeldet', async () => {
   const m = await mock.starten();
-  const ha = new Ha();
-  const p = bereit(ha);
-  ha.konfigurieren({ url: m.url, token: 'falsch' });
-  await assert.rejects(p, /Token abgelehnt/);
-  ha.beenden(); m.schliessen();
+  await assert.rejects(new Gegenstelle({ url: m.url, token: 'falsch' }).todoItems(), /Zugriff abgelehnt \(401\)/);
+  m.schliessen();
+});
+
+test('SchichtLohn: Leerspulen, Schlüssel "schichtlohn"', async () => {
+  const m = await mock.starten({ token: 'schichtlohn', sl: true });
+  const url = m.url.replace(/:(\d+)$/, ':$1') + '/';
+  const g = new Gegenstelle({ url });
+  g.sl = true; g.token = 'schichtlohn';
+  let l = await g.leerspulen();
+  assert.equal(l.liste[0].g, 200);
+  l = await g.leerspulen({ tag: { uid: '04AA', name: 'Marswork Mehrwegspule' } });
+  assert.equal(l.je['04AA'], 'Marswork Mehrwegspule');
+  assert.ok(istSchichtLohn('http://192.168.1.30:8093'));
+  assert.ok(!istSchichtLohn('http://homeassistant.local:8123'));
+  assert.equal(new Gegenstelle({ url: 'http://192.168.1.30:8093' }).token, 'schichtlohn');
+  m.schliessen();
+});
+
+test('nicht erreichbar', async () => {
+  await assert.rejects(new Gegenstelle({ url: 'http://127.0.0.1:9', timeoutMs: 2000 }).todoItems(), /nicht erreichbar/);
 });

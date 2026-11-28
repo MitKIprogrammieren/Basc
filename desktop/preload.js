@@ -7,15 +7,16 @@ const aufruf = (kanal) => async (d) => {
   return r.wert;
 };
 const KANAELE = [
-  'app:start', 'einst:speichern', 'ha:testen', 'lager:holen', 'lager:neu', 'lager:aendern',
-  'drucker:holen', 'drucker:neu', 'drucker:filament', 'drucker:rfid', 'drucker:bild',
+  'app:start', 'einst:speichern', 'quelle:testen', 'lager:holen', 'lager:neu', 'lager:aendern',
+  'leer:holen', 'leer:merken', 'leer:neu',
+  'drucker:holen', 'drucker:neu', 'drucker:filament',
   'waage:tara', 'waage:kal', 'waage:holen',
-  'etikett:png', 'etikett:drucken', 'extern:oeffnen', 'bt:waehlen',
+  'logo:holen', 'bruecke:drucker', 'bruecke:drucken', 'bruecke:test', 'etikett:png', 'extern:oeffnen',
 ];
 const api = {};
 for (const k of KANAELE) api[k.replace(':', '_')] = aufruf(k);
 api.auf = (kanal, fn) => {
-  if (!['lager', 'drucker', 'waage', 'meldung', 'ha-status', 'bt-geraete'].includes(kanal)) return;
+  if (!['lager', 'drucker', 'waage', 'meldung', 'quelle-status', 'leerspulen'].includes(kanal)) return;
   ipcRenderer.on(kanal, (_e, d) => fn(d));
 };
 contextBridge.exposeInMainWorld('fl', api);

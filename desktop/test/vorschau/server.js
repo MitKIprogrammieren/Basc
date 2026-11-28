@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const WURZEL = path.join(__dirname, '..', '..');
 const RENDERER = path.join(WURZEL, 'renderer');
+const LOGOS = path.join(WURZEL, '..', 'pi', 'hersteller');
 const modul = (datei, name) => `(function(){const module={exports:{}};const require=(n)=>window.__m[n.replace(/^.*\\//,'')];\n${fs.readFileSync(path.join(WURZEL, datei), 'utf8')}\nwindow.__m['${name}']=module.exports;})();`;
 
 http.createServer((req, res) => {
@@ -14,8 +15,15 @@ http.createServer((req, res) => {
   if (url === '/') url = '/index.html';
   if (url === '/bruecke.js') {
     res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+    const logos = fs.readdirSync(LOGOS).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4));
     const testdaten = fs.readFileSync(path.join(WURZEL, '..', 'testdaten', 'todo_filament.json'), 'utf8');
-    return res.end(`window.__m={};${modul('services/modell.js', 'modell')}${modul('services/demo.js', 'demo')}window.__testdaten=${testdaten};\n${fs.readFileSync(path.join(__dirname, 'bruecke.js'), 'utf8')}`);
+    return res.end(`window.__m={};${modul('services/modell.js', 'modell')}${modul('services/demo.js', 'demo')}window.__testdaten=${testdaten};window.__logos=${JSON.stringify(logos)};\n${fs.readFileSync(path.join(__dirname, 'bruecke.js'), 'utf8')}`);
+  }
+  if (url.startsWith('/hersteller/')) {
+    const d = path.join(LOGOS, path.basename(url));
+    if (!fs.existsSync(d)) { res.statusCode = 404; return res.end(); }
+    res.setHeader('Content-Type', 'image/png');
+    return res.end(fs.readFileSync(d));
   }
   const datei = path.join(RENDERER, url);
   if (!datei.startsWith(RENDERER) || !fs.existsSync(datei)) { res.statusCode = 404; return res.end(); }

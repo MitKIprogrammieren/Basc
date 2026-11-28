@@ -43,6 +43,19 @@ function _reste(v, gewicht) {
   return out;
 }
 
+function _zahl(v, standard = -1) {
+  if (typeof v === 'boolean') return standard;
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string' && v.trim()) {
+    const n = Number(v.replace(',', '.'));
+    return Number.isFinite(n) && /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/.test(v.replace(',', '.')) ? n : standard;
+  }
+  return standard;
+}
+
+// Zusätzliche Werte, die SchichtLohn pro Sorte speichert – nur durchgereicht für die Etikett-Zeilen
+const DRUCKPROFIL = ['mvs', 'k', 'kammer', 'schwund', 'buegeln_tempo', 'buegeln_flow', 'ams', 'ams_modelle', 'sku', 'sl_id'];
+
 function hexZuRgb(h, standard = '#888888') {
   return typeof h === 'string' && /^#[0-9a-fA-F]{6}$/.test(h) ? h.toLowerCase() : standard;
 }
@@ -61,8 +74,18 @@ const _schreiben = (d) => JSON.stringify(d);
 const _strListe = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 const _istDict = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
+/** Faser-Zusatz aus den Besonderheiten gehört zum Material: „ABS“ + „GF“ → „ABS-GF“ */
 function kurzname(s) {
-  return [s.material, s.farbe].filter(Boolean).join(' ') || s.summary;
+  let mat = s.material;
+  if (mat) {
+    for (const b of s.besonderheiten) {
+      if (/^[GC]F\d*$/i.test(b.trim())) {
+        if (!mat.toUpperCase().includes(b.trim().slice(0, 2).toUpperCase())) mat += '-' + b.trim().toUpperCase();
+        break;
+      }
+    }
+  }
+  return [mat, s.farbe].filter(Boolean).join(' ') || s.summary;
 }
 
 function bestandG(s) {
@@ -91,17 +114,25 @@ function sorteAusEintrag(uid, summary, beschreibung) {
     duese_max: _int(d.duese_max, -1),
     bett_min: _int(d.bett_min, -1),
     bett_max: _int(d.bett_max, -1),
+    flow: _zahl(d.flow),
+    td: _zahl(d.td),
     trocknen_c: _int(d.trocknen_c, -1),
     trocknen_h: _int(d.trocknen_h, -1),
     durchmesser: typeof d.durchmesser === 'number' ? d.durchmesser : 1.75,
     leer_g: _int(d.leer_g, -1),
     fcode: String(d.fcode || ''),
     bambu_id: String(d.bambu_id || ''),
+    ort: String(d.ort || ''),
+    getrocknet: String(d.getrocknet || ''),
     codes: _strListe(d.codes),
     nfc: _strListe(d.nfc),
     waage: _istDict(d.waage) ? d.waage : {},
   };
   if (!s.material && !s.farbe) s.farbe = summary;
+  for (const k of DRUCKPROFIL) {
+    const v = d[k];
+    if (['boolean', 'number', 'string'].includes(typeof v) && v !== '') s[k] = v;
+  }
   s.kurzname = kurzname(s);
   s.bestand_g = bestandG(s);
   return s;
@@ -274,8 +305,24 @@ function leerSetzen(beschreibung, gramm) {
   return aenderung(true, _schreiben(d), g > 0 ? `Leerspule ${g} g` : 'Leerspule: Standard');
 }
 
+/** Lagerort ("ort") oder Trocknungsdatum ("getrocknet", JJJJ-MM-TT) setzen; leer = löschen. */
+function feldSetzen(beschreibung, feld, wert) {
+  if (feld !== 'ort' && feld !== 'getrocknet') return aenderung(false, '', 'Unbekanntes Feld');
+  wert = String(wert ?? '').trim();
+  if (wert.length > 60) return aenderung(false, '', 'Text zu lang');
+  if (feld === 'getrocknet' && wert && !/^\d{4}-\d{2}-\d{2}$/.test(wert)) return aenderung(false, '', 'Datum ungültig');
+  const d = _lesen(beschreibung);
+  if (d === null) return aenderung(false, '', 'Eintrag nicht lesbar');
+  if (String(d[feld] || '') === wert) return aenderung(false, '', 'Unverändert');
+  if (wert) d[feld] = wert;
+  else delete d[feld];
+  const text = feld === 'ort' ? (wert ? 'Lagerort gespeichert' : 'Lagerort entfernt')
+    : (wert ? 'Als getrocknet vermerkt' : 'Trocknungsdatum entfernt');
+  return aenderung(true, _schreiben(d), text);
+}
+
 module.exports = {
   LEER_GRENZE_G, VOLL_TOLERANZ_G, MESS_TOLERANZ_G,
   hexZuRgb, sorteAusEintrag, lagerAusItems, lagerAusAntwort, findeNfc, findeUid,
-  restSpeichern, tagZuordnen, tagEntfernen, spulenAendern, restStreichen, leerSetzen,
+  restSpeichern, tagZuordnen, tagEntfernen, spulenAendern, restStreichen, leerSetzen, feldSetzen, DRUCKPROFIL,
 };

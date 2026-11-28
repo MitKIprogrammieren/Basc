@@ -2,9 +2,9 @@
 /**
  * Live-Verbindung zur FilamentLager-Waage.
  *
- *  art "pi"     – über die Oberfläche der Pi- bzw. Pad-7-Waage (http://<adresse>:8080, Ereignisstrom).
- *                 Die Waage bleibt dabei ganz normal am Pad 7 bedienbar. Auf dem Pi muss in
- *                 /etc/filamentwaage/config.toml unter [server] adresse = "0.0.0.0" stehen.
+ *  art "wlan"   – Waage im WLAN: Sensorplatine (http://filamentwaage.local), SC01 Plus ohne Sensorplatine oder
+ *                 Pi/Pad 7 (Port 8080) – alle liefern denselben Ereignisstrom /api/ereignisse.
+ *                 Die Waage bleibt dabei ganz normal bedienbar. ("pi" ist der alte Name dafür.)
  *  art "tcp"    – direkt zur Sensorplatine (TCP 4711, Protokoll aus docs/PROTOKOLL.md).
  *                 Achtung: Die Platine bedient nur eine Gegenstelle – ein Pad 7 wird dann getrennt.
  *  art "demo"   – ohne Hardware.
@@ -14,7 +14,7 @@ const { EventEmitter } = require('node:events');
 const net = require('node:net');
 const http = require('node:http');
 
-const LEER = { gramm: 0, stabil: false, kalibriert: false, tagL: '', tagR: '', verbunden: false };
+const LEER = { gramm: 0, stabil: false, kalibriert: false, tagL: '', tagR: '', bambuL: null, bambuR: null, verbunden: false };
 
 class Waage extends EventEmitter {
   constructor() {
@@ -30,7 +30,7 @@ class Waage extends EventEmitter {
     this.cfg = { art: 'aus', adresse: 'filamentwaage.local', port: 0, ...cfg };
     this._setzen({ ...LEER });
     if (this.cfg.art === 'tcp') this._stop = this._tcp();
-    else if (this.cfg.art === 'pi') this._stop = this._pi();
+    else if (this.cfg.art === 'wlan' || this.cfg.art === 'pi') this._stop = this._pi();
     else if (this.cfg.art === 'demo') this._stop = this._demo();
   }
 
@@ -94,7 +94,7 @@ class Waage extends EventEmitter {
   // ------------------------------------------------------------ über die Pi-/Pad-7-Oberfläche
   _pi() {
     let aus = false, req = null, neu = null, wachhund = null, zuletzt = 0;
-    const port = Number(this.cfg.port) || 8080;
+    const port = Number(this.cfg.port) || 80;
     const basis = { host: this.cfg.adresse, port };
     this.befehl = (o) => {
       const pfad = o.c === 'tara' ? '/api/tara' : o.c === 'kal' ? '/api/kalibrieren' : null;
@@ -102,6 +102,10 @@ class Waage extends EventEmitter {
       const body = JSON.stringify(o.c === 'kal' ? { g: o.g } : {});
       const r = http.request({ ...basis, path: pfad, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } });
       r.on('error', (e) => this._meldung(`Waage nicht erreichbar (${e.code || e.message})`, false));
+      r.on('response', (res) => {
+        res.resume();
+        if (res.statusCode === 404) this._meldung('Diese Waage kann das nicht über WLAN (nur an der Waage selbst)', false);
+      });
       r.end(body);
     };
     const verbinden = () => {
@@ -124,7 +128,12 @@ class Waage extends EventEmitter {
             let d;
             try { d = JSON.parse(daten); } catch { continue; }
             if (art === 'zustand') {
-              this._setzen({ gramm: Number(d.brutto_g) || 0, stabil: !!d.stabil, kalibriert: !!d.kalibriert, tagL: d.tag_l || '', tagR: d.tag_r || '', verbunden: !!d.sensor_ok, ueberPi: true });
+              // SC01 Plus ohne Sensorplatine schickt nur brutto_g, stabil, kalibriert
+              const w = { gramm: Number(d.brutto_g) || 0, stabil: !!d.stabil, kalibriert: d.kalibriert !== false,
+                tagL: d.tag_l || '', tagR: d.tag_r || '', bambuL: d.bambu_l || null, bambuR: d.bambu_r || null,
+                verbunden: d.sensor_ok !== false, ueberWlan: true };
+              for (const k of ['leer_standard_g', 'leer_bambu_g', 'leer_bambu_ht_g']) if (Number(d[k]) > 0) w[k] = Number(d[k]);
+              this._setzen(w);
             } else if (art === 'meldung' && /tara|kalibr/i.test(d.text || '')) {
               this._meldung(d.text, !d.fehler);
             }
@@ -134,7 +143,7 @@ class Waage extends EventEmitter {
       });
       req.on('error', () => {});
       req.on('close', () => {
-        this._setzen({ verbunden: false, ueberPi: false });
+        this._setzen({ verbunden: false, ueberWlan: false });
         if (!aus) neu = setTimeout(verbinden, 2000);
       });
     };
@@ -149,7 +158,7 @@ class Waage extends EventEmitter {
     const szenen = [
       { g: 0, L: '', R: '', s: 5 },
       { g: 812.4, L: '', R: '04C0FFEE112233', s: 12 },
-      { g: 1130.0, L: '04DEADBEEF0001', R: '', s: 10 },
+      { g: 1130.0, L: '04DEADBEEF0001', R: '', s: 10, bambu: { typ: 'PETG', detail: 'PETG HF', farbe: 'F9DFB9FF', gewicht: 1000 } },
       { g: 0, L: '', R: '', s: 4 },
     ];
     let tara = 0, i = 0, t0 = Date.now();
@@ -166,7 +175,7 @@ class Waage extends EventEmitter {
       const rauschen = einschwingen < 1 ? (Math.random() - 0.5) * 40 * (1 - einschwingen) : (Math.random() - 0.5) * 0.4;
       this._setzen({
         gramm: Math.round((ziel * einschwingen + rauschen - (ziel ? tara : 0)) * 10) / 10,
-        stabil: einschwingen >= 1, kalibriert: true, tagL: szenen[i].L, tagR: szenen[i].R, verbunden: true,
+        stabil: einschwingen >= 1, kalibriert: true, tagL: szenen[i].L, tagR: szenen[i].R, bambuL: szenen[i].bambu || null, verbunden: true,
       });
     }, 150);
     return () => { clearInterval(takt); this.befehl = null; };

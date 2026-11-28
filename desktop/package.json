@@ -1,8 +1,8 @@
 {
   "name": "filamentlager-studio",
   "productName": "FilamentLager Studio",
-  "version": "1.0.0",
-  "description": "Mac-App für die FilamentLager-Waage: Lager aus Home Assistant, Live-Waage, Bambu-Drucker mit AMS und Etiketten",
+  "version": "2.0.0",
+  "description": "Mac-App für die FilamentLager-Waage: Lager aus SchichtLohn oder Home Assistant, WLAN-Waage, AMS-Belegung und Etiketten über die Druckbrücke",
   "main": "main.js",
   "license": "MIT",
   "author": "MitKIprogrammieren",
@@ -14,9 +14,7 @@
     "build:mac:unsigned": "electron-builder --mac --publish never -c.mac.identity=null",
     "vorschau": "node test/vorschau/server.js"
   },
-  "dependencies": {
-    "ws": "^8.18.0"
-  },
+  "dependencies": {},
   "devDependencies": {
     "electron": "^38.0.0",
     "electron-builder": "^26.0.12"
@@ -44,8 +42,7 @@
       ],
       "icon": "build/icon.png",
       "extendInfo": {
-        "NSBluetoothAlwaysUsageDescription": "FilamentLager Studio druckt Etiketten auf deinem Phomemo-Drucker über Bluetooth.",
-        "NSLocalNetworkUsageDescription": "FilamentLager Studio verbindet sich mit Home Assistant und deiner Waage im Heimnetz."
+        "NSLocalNetworkUsageDescription": "FilamentLager Studio verbindet sich mit SchichtLohn, Home Assistant und deiner Waage im Heimnetz."
       },
       "identity": "-",
       "hardenedRuntime": false,
@@ -58,6 +55,10 @@
       {
         "from": "../testdaten",
         "to": "testdaten"
+      },
+      {
+        "from": "../pi/hersteller",
+        "to": "hersteller"
       }
     ],
     "directories": {
