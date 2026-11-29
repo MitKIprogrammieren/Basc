@@ -66,7 +66,9 @@ struct Aenderung {
 
 // Gemessenen Rest (netto, ohne Leerspule) speichern.
 // tag: NFC-UID der Spule, leer wenn unbekannt.
-Aenderung rest_speichern(const std::string& beschreibung, int netto_g, const std::string& tag);
+// ziel: an der Waage gewählte Rolle ohne Chip – Index in reste, ZIEL_VOLL, ZIEL_EXTRA oder ZIEL_KEINS (selbst raten)
+constexpr int ZIEL_KEINS = -100, ZIEL_VOLL = -1, ZIEL_EXTRA = -2;
+Aenderung rest_speichern(const std::string& beschreibung, int netto_g, const std::string& tag, int ziel = ZIEL_KEINS);
 // NFC-UID einer Sorte zuordnen (und von anderen Sorten entfernen, siehe lager_ohne_tag).
 Aenderung tag_zuordnen(const std::string& beschreibung, const std::string& tag);
 Aenderung tag_entfernen(const std::string& beschreibung, const std::string& tag);

@@ -226,7 +226,12 @@ def _naechster(reste, ziel):
     return min(range(len(reste)), key=lambda i: abs(reste[i] - ziel))
 
 
-def rest_speichern(beschreibung, netto, tag=""):
+ZIEL_VOLL = -1     # Rolle ohne Chip: eine volle Rolle wurde angebrochen
+ZIEL_EXTRA = -2    # Rolle ohne Chip: weitere Rolle, die noch nicht im Lager stand
+
+
+def rest_speichern(beschreibung, netto, tag="", ziel=None):
+    """ziel: an der Waage gewählte Rolle (ohne Chip) – Index in reste, ZIEL_VOLL oder ZIEL_EXTRA; None = selbst raten."""
     d = _lesen(beschreibung)
     if d is None:
         return Aenderung(meldung="Eintrag nicht lesbar")
@@ -261,6 +266,21 @@ def rest_speichern(beschreibung, netto, tag=""):
         if tag:
             waage.pop(tag, None)
         a.geaendert, a.meldung = True, "Spule leer – ausgebucht"
+    elif ziel is not None and not alt > 0 and (ziel in (ZIEL_VOLL, ZIEL_EXTRA) or 0 <= ziel < len(reste)):
+        if ziel >= 0:
+            a.meldung = f"Rest {reste[ziel]} g → {netto} g"
+            reste[ziel] = netto
+        elif ziel == ZIEL_VOLL and len(reste) < spulen:
+            reste.append(netto)
+            a.meldung = f"Neue angebrochene Spule: {netto} g"
+        else:
+            spulen += 1
+            d["spulen"] = spulen
+            reste.append(netto)
+            a.meldung = f"Spule ergänzt: {netto} g"
+        if tag:
+            waage[tag] = netto
+        a.geaendert = True
     else:
         i = _naechster(reste, alt) if alt > 0 else -1
         if i < 0:

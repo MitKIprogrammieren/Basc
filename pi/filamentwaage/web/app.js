@@ -366,8 +366,38 @@ function auswahlStarten() {
   zeige("lager");
 }
 
+// Ohne NFC-Chip weiß die Waage nicht, welche Rolle aufliegt. Passen mehrere (ein größerer Rest, eine volle Rolle,
+// eine zusätzliche Rolle), wird gefragt statt geraten – sonst überschreibt das Wiegen mehrerer Rollen nacheinander
+// immer denselben Rest. Liefert die Auswahl oder null (eindeutig, Server entscheidet wie bisher).
+const MESS_TOLERANZ_G = 5, LEER_GRENZE_G = 10, VOLL_TOLERANZ_G = 15;
+function rollenAuswahl(sorte, netto, tag) {
+  if (tag || !sorte || !Array.isArray(sorte.reste)) return null;
+  if (netto <= LEER_GRENZE_G || netto >= (sorte.gewicht || 1000) - VOLL_TOLERANZ_G) return null;
+  if (sorte.reste.some((r) => Math.abs(r - netto) <= MESS_TOLERANZ_G)) return null;  // dieselbe Rolle nochmal gewogen
+  const opts = sorte.reste.map((r, i) => ({ ziel: i, r })).filter((o) => o.r >= netto - MESS_TOLERANZ_G).sort((x, y) => x.r - y.r);
+  const voll = Math.max(0, (sorte.spulen || 0) - sorte.reste.length);
+  opts.push(voll ? { ziel: -1, voll } : { ziel: -2 });
+  return opts.length > 1 ? opts : null;
+}
+function rollenDialog(sorte, netto, opts) {
+  S.rollenWahl = { sorte: sorte.uid, netto, tag: S.aktiv.tag };
+  $("leer-dlg").classList.remove("oben");
+  const zeile = (o) => o.ziel >= 0
+    ? `<button class="leer-zeile" data-rw="${o.ziel}"><span class="ellipse">Angebrochene Rolle</span><b>${gramm(o.r)} → ${gramm(netto)}</b></button>`
+    : o.ziel === -1
+      ? `<button class="leer-zeile" data-rw="-1"><span class="ellipse">Volle Rolle neu angebrochen</span><b>${o.voll} voll</b></button>`
+      : `<button class="leer-zeile" data-rw="-2"><span class="ellipse">Weitere Rolle, noch nicht im Lager</span><b>+1</b></button>`;
+  $("leer-box").innerHTML = `<span class="name20">Welche Rolle liegt auf?</span>
+    <span class="sub14">Ohne NFC-Chip weiß die Waage das nicht. Gewogen: <b>${gramm(netto)}</b> Filament</span>
+    <div class="leer-liste">${opts.map(zeile).join("")}</div>
+    <div class="reihe gap10"><button class="knopf rahmen h50 wachsen" data-lw="zu">Abbrechen</button></div>`;
+  $("leer-dlg").classList.remove("versteckt");
+}
+
 $("btn-haupt").onclick = () => {
   if (S.haupt === "speichern" && S.aktiv.sorte) {
+    const opts = rollenAuswahl(S.aktiv.sorte, S.aktiv.netto, S.aktiv.tag);
+    if (opts) return rollenDialog(S.aktiv.sorte, S.aktiv.netto, opts);
     post("/api/rest", { sorte: S.aktiv.sorte.uid, netto: S.aktiv.netto, tag: S.aktiv.tag });
   } else if (S.haupt === "zuordnen" && S.vorschlag) {
     S.auswahlUid = S.vorschlag.uid;
@@ -1455,6 +1485,12 @@ function leerZu() { tastatur(false); $("leer-dlg").classList.add("versteckt"); }
 $("chip-leer").onclick = () => leerDialog("liste");
 $("leer-dlg").onclick = async (e) => {
   if (e.target === $("leer-dlg")) return leerZu();
+  const rw = e.target.closest("[data-rw]");
+  if (rw && S.rollenWahl) {  // Rolle ohne Chip gewählt
+    const r = S.rollenWahl; S.rollenWahl = null;
+    post("/api/rest", { sorte: r.sorte, netto: r.netto, tag: r.tag, ziel: Number(rw.dataset.rw) });
+    return leerZu();
+  }
   const b = e.target.closest("[data-lw]");
   if (!b) return;
   const w = b.dataset.lw;

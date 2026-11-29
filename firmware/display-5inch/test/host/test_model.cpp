@@ -97,6 +97,19 @@ int main() {
     PRUEFE(d["reste"].size() == 2 && d["reste"][1] == 800);
     PRUEFE(d["waage"]["04AA"] == 800);
 
+    // ohne Chip, an der Waage gewählt: volle Rolle angebrochen → neuer Rest statt 560 zu überschreiben
+    {
+        Aenderung v = rest_speichern(BLUE_GRAY, 300, "", ZIEL_VOLL);
+        JsonDocument dv = json(v.beschreibung);
+        PRUEFE(dv["reste"].size() == 2 && dv["reste"][0] == 560 && dv["reste"][1] == 300 && dv["spulen"] == 5);
+        v = rest_speichern(v.beschreibung, 120, "", 0);  // gewählt: die angebrochene 560er
+        dv = json(v.beschreibung);
+        PRUEFE(dv["reste"][0] == 120 && dv["reste"][1] == 300);
+        v = rest_speichern(v.beschreibung, 90, "", ZIEL_EXTRA);  // weitere Rolle, nicht im Lager
+        dv = json(v.beschreibung);
+        PRUEFE(dv["spulen"] == 6 && dv["reste"].size() == 3 && dv["reste"][2] == 90);
+    }
+
     // dieselbe Spule nochmal gewogen: ersetzt genau ihren Rest
     a = rest_speichern(a.beschreibung, 640, "04AA");
     d = json(a.beschreibung);

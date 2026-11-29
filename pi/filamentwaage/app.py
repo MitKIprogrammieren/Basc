@@ -178,7 +178,7 @@ class Anwendung:
             try:
                 text = ""
                 if art == "rest":
-                    text = self._aendern(d["sorte"], lambda b: modell.rest_speichern(b, int(d["netto"]), d.get("tag", "")))
+                    text = self._aendern(d["sorte"], lambda b: modell.rest_speichern(b, int(d["netto"]), d.get("tag", ""), d.get("ziel")))
                 elif art == "spulen":
                     text = self._aendern(d["sorte"], lambda b: modell.spulen_aendern(b, int(d["delta"])))
                 elif art == "feld":
@@ -483,7 +483,9 @@ def handler_fuer(app: Anwendung):
                     app.meldung("Gewicht noch unruhig – kurz warten", ok=False)
                     return self._json({"ok": False})
                 app.meldung("Speichere …")
-                app.auftrag("rest", sorte=d["sorte"], netto=int(d["netto"]), tag=d.get("tag", ""))
+                ziel = d.get("ziel")
+                app.auftrag("rest", sorte=d["sorte"], netto=int(d["netto"]), tag=d.get("tag", ""),
+                            ziel=int(ziel) if isinstance(ziel, (int, float)) else None)
             elif pfad == "/api/zuordnen":
                 app.meldung("Ordne Tag zu …")
                 app.auftrag("zuordnen", sorte=d["sorte"], tag=d["tag"])

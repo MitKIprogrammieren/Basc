@@ -31,7 +31,7 @@ Gemessen wird **netto** = Gewicht auf dem Teller − Leerspule.
 | netto ≥ Sollgewicht − 15 g | Spule ist voll: nichts ändern (war sie als angebrochen gemerkt, wird ihr Rest gestrichen) |
 | netto ≤ 10 g | Spule ist leer: ihr Rest wird gestrichen, `spulen` − 1 |
 | Spule mit bekanntem Tag | genau ihr Rest wird ersetzt |
-| Spule ohne Tag | der kleinste Rest, der noch größer ist als die Messung, wird ersetzt |
+| Spule ohne Tag | passt nur eine Rolle (gleicher Rest ±5 g, oder nur volle Rollen da), wird sie genommen; sonst fragt die Waage „Welche Rolle liegt auf?“ – angebrochene Rolle, volle Rolle neu angebrochen oder weitere Rolle (Bestand +1) |
 | kein passender Rest, noch volle Spulen da | eine volle Spule wurde angebrochen: neuer Rest |
 | `spulen` = 0, aber Spule liegt auf | Spule wird ergänzt |
 

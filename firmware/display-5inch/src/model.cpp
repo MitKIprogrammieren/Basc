@@ -195,7 +195,7 @@ int Lager::finde_uid(const std::string& uid) const {
     return -1;
 }
 
-Aenderung rest_speichern(const std::string& beschreibung, int netto, const std::string& tag) {
+Aenderung rest_speichern(const std::string& beschreibung, int netto, const std::string& tag, int ziel) {
     Aenderung a;
     JsonDocument doc;
     if (!lesen(beschreibung, doc)) { a.meldung = "Eintrag nicht lesbar"; return a; }
@@ -233,6 +233,26 @@ Aenderung rest_speichern(const std::string& beschreibung, int netto, const std::
         reste_schreiben(doc, reste);
         a.geaendert = true;
         a.meldung = "Spule leer – ausgebucht";
+    } else if (alt <= 0 && (ziel == ZIEL_VOLL || ziel == ZIEL_EXTRA || (ziel >= 0 && ziel < (int)reste.size()))) {
+        // an der Waage gewählt, welche Rolle (ohne Chip) aufliegt
+        if (ziel >= 0) {
+            a.meldung = "Rest " + grammtext(reste[ziel]) + " → " + grammtext(netto);
+            reste[ziel] = netto;
+        } else if (ziel == ZIEL_VOLL && (int)reste.size() < spulen) {
+            reste.push_back(netto);
+            a.meldung = "Neue angebrochene Spule: " + grammtext(netto);
+        } else {
+            spulen += 1;
+            doc["spulen"] = spulen;
+            reste.push_back(netto);
+            a.meldung = "Spule ergänzt: " + grammtext(netto);
+        }
+        if (!tag.empty()) {
+            if (!doc["waage"].is<JsonObject>()) doc["waage"].to<JsonObject>();
+            doc["waage"][tag] = netto;
+        }
+        reste_schreiben(doc, reste);
+        a.geaendert = true;
     } else {
         int i = -1;
         if (alt > 0) i = naechster(reste, alt);

@@ -161,6 +161,7 @@ struct Auftrag {
     int zahl = 0;
     HaCfg test;
     std::string wert;  // FELD: neuer Inhalt, tag = Feldname · BAMBU: Anfrage an den Server (JSON)
+    int ziel = ZIEL_KEINS;  // REST: an der Waage gewählte Rolle ohne Chip
 };
 QueueHandle_t g_auftraege = nullptr;
 
@@ -629,7 +630,7 @@ void arbeiter(void*) {
         bool ok = true;
         switch (a->art) {
             case Art::REST:
-                ok = aendern(a->sorte, [&](const std::string& b) { return rest_speichern(b, a->zahl, a->tag); }, text, fehler);
+                ok = aendern(a->sorte, [&](const std::string& b) { return rest_speichern(b, a->zahl, a->tag, a->ziel); }, text, fehler);
                 break;
             case Art::SPULEN:
                 ok = aendern(a->sorte, [&](const std::string& b) { return spulen_aendern(b, a->zahl); }, text, fehler);
@@ -1284,7 +1285,9 @@ void routen() {
             return senden(r, 200, d);
         }
         meldung("Speichere …");
-        auftrag(Art::REST, o["sorte"] | "", o["tag"] | "", o["netto"] | 0);
+        auto* a = new Auftrag{Art::REST, o["sorte"] | "", o["tag"] | "", o["netto"] | 0, {}};
+        if (o["ziel"].is<int>()) a->ziel = o["ziel"].as<int>();
+        auftrag(a);
         angenommen(r);
     });
     post("/api/zuordnen", [](AsyncWebServerRequest* r, JsonObject o) {
