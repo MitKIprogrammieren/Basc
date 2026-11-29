@@ -3,7 +3,7 @@
 // Die Webdateien sind dieselben wie auf dem Pi (pi/filamentwaage/web), sie liegen gzip-komprimiert
 // im Dateisystem (LittleFS, siehe tools/web_daten.py). Die API verhält sich wie pi/filamentwaage/app.py:
 //   GET  /api/zustand, /api/lager, /api/ereignisse (Server-Sent Events), /api/einstellungen, /api/wlan/netze
-//   POST /api/tara, /api/kalibrieren, /api/rest, /api/zuordnen, /api/spulen, /api/neu_laden,
+//   POST /api/tara, /api/kalibrieren, /api/rest, /api/zuordnen, /api/bambu_anlegen, /api/spulen, /api/neu_laden,
 //        /api/einstellungen, /api/wlan, /api/ha, /api/ha/test, /api/system
 // Home Assistant wird in einem eigenen Task angesprochen, damit der Webserver nie wartet.
 
@@ -154,13 +154,13 @@ void einst_json(JsonDocument& d) {
 }
 
 // ---------------------------------------------------------------- Home Assistant (eigener Task)
-enum class Art { LADEN, REST, SPULEN, ZUORDNEN, TEST, FELD, LEERSPULE, LEERSPULE_TAG };
+enum class Art { LADEN, REST, SPULEN, ZUORDNEN, TEST, FELD, LEERSPULE, LEERSPULE_TAG, BAMBU };
 struct Auftrag {
     Art art;
     std::string sorte, tag;
     int zahl = 0;
     HaCfg test;
-    std::string wert;  // FELD: neuer Inhalt, tag = Feldname
+    std::string wert;  // FELD: neuer Inhalt, tag = Feldname · BAMBU: Anfrage an den Server (JSON)
 };
 QueueHandle_t g_auftraege = nullptr;
 
@@ -669,6 +669,17 @@ void arbeiter(void*) {
                 serializeJson(b, body);
                 ok = client_fuer(ha_cfg(), ha, fehler) && ha.anfrage("/api/leerspulen", body, antwort, fehler);
                 if (!ok && fehler.find("404") != std::string::npos) fehler = "Spule merken geht nur mit dem SchichtLohn-Server";
+                break;
+            }
+            case Art::BAMBU: {  // Rolle mit Bambu-Chip beim SchichtLohn-Server anlegen oder zuordnen (wert = {"tag", "bambu"})
+                HaClient ha;
+                std::string antwort;
+                ok = client_fuer(ha_cfg(), ha, fehler) && ha.anfrage("/api/bambu_chip", a->wert, antwort, fehler);
+                if (!ok && fehler.find("404") != std::string::npos) fehler = "Anlegen aus dem Chip geht nur mit dem SchichtLohn-Server";
+                if (ok) {
+                    JsonDocument d;
+                    text = !deserializeJson(d, antwort) && d["text"].is<const char*>() ? d["text"].as<const char*>() : "Rolle angelegt";
+                }
                 break;
             }
             case Art::FELD:
@@ -1311,6 +1322,26 @@ void routen() {
         }
         meldung("Speichere Leerspule …");
         auftrag(Art::LEERSPULE, name.c_str(), "", g);
+        angenommen(r);
+    });
+    post("/api/bambu_anlegen", [](AsyncWebServerRequest* r, JsonObject o) {
+        // Rolle mit Bambu-Chip aus den Chip-Daten anlegen – die Oberfläche schickt Chip-Nummer und Inhalt mit
+        String tag = String(o["tag"] | "");
+        tag.toUpperCase();
+        if (!tag.length() || tag.length() > 32 || !o["bambu"].is<JsonObject>()) {
+            JsonDocument d;
+            d["ok"] = false;
+            d["text"] = "Chip-Daten fehlen";
+            senden(r, 400, d);
+            return;
+        }
+        JsonDocument b;
+        b["tag"] = tag;
+        b["bambu"] = o["bambu"];
+        Auftrag* a = new Auftrag{Art::BAMBU, "", tag.c_str(), 0, {}};
+        serializeJson(b, a->wert);
+        meldung("Lege Rolle aus dem Chip an …");
+        auftrag(a);
         angenommen(r);
     });
     post("/api/neu_laden", [](AsyncWebServerRequest* r, JsonObject) {

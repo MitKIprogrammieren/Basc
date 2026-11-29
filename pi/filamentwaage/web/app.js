@@ -325,8 +325,9 @@ function wiegen() {
     if (bambu.gewicht) c.push([gramm(bambu.gewicht), ""]);
     c.push(S.vorschlag ? [`Vorschlag: ${kurzname(S.vorschlag)}`, "g"] : ["Nicht im Lager", "o"]);
     karteChips(c);
-    S.haupt = "zuordnen";
-    haupt.textContent = S.vorschlag ? `Als ${kurzname(S.vorschlag)} speichern` : "Sorte zuordnen";
+    // keine passende Sorte: aus den Chip-Daten anlegen (der SchichtLohn-Server ordnet sie zu, falls es sie doch gibt)
+    S.haupt = S.vorschlag ? "zuordnen" : "anlegen";
+    haupt.textContent = S.vorschlag ? `Als ${kurzname(S.vorschlag)} speichern` : "+  Aus dem Chip anlegen";
     $("btn-wahl").textContent = "Sorte wählen";
   } else if (tag) {
     $("k-titel").textContent = `Neuer Tag · NFC ${leser}`;
@@ -371,6 +372,9 @@ $("btn-haupt").onclick = () => {
   } else if (S.haupt === "zuordnen" && S.vorschlag) {
     S.auswahlUid = S.vorschlag.uid;
     post("/api/zuordnen", { sorte: S.vorschlag.uid, tag: S.aktiv.tag });
+    S.karteSchluessel = "";
+  } else if (S.haupt === "anlegen" && S.aktiv.bambu) {
+    post("/api/bambu_anlegen", { tag: S.aktiv.tag, bambu: S.aktiv.bambu });
     S.karteSchluessel = "";
   } else if (S.haupt === "zuordnen" || S.haupt === "waehlen") {
     auswahlStarten();

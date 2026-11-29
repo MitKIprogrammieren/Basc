@@ -190,6 +190,15 @@ class Anwendung:
                     for uid in andere:
                         self._aendern(uid, lambda b: modell.tag_entfernen(b, tag))
                     text = self._aendern(d["sorte"], lambda b: modell.tag_zuordnen(b, tag))
+                elif art == "bambu":
+                    if self.demo_ohne_ha:
+                        raise HaFehler("Anlegen aus dem Chip geht nur mit dem SchichtLohn-Server")
+                    try:
+                        text = self.ha.bambu_chip(d["tag"], d["bambu"]) or "Rolle angelegt"
+                    except HaFehler as e:
+                        if "404" in str(e):
+                            raise HaFehler("Anlegen aus dem Chip geht nur mit dem SchichtLohn-Server") from e
+                        raise
                 if art == "leerspule":
                     if self.demo_ohne_ha:
                         raise HaFehler("Leerspulen speichern geht nur mit dem SchichtLohn-Server")
@@ -478,6 +487,11 @@ def handler_fuer(app: Anwendung):
             elif pfad == "/api/zuordnen":
                 app.meldung("Ordne Tag zu …")
                 app.auftrag("zuordnen", sorte=d["sorte"], tag=d["tag"])
+            elif pfad == "/api/bambu_anlegen":
+                if not d.get("tag") or not isinstance(d.get("bambu"), dict):
+                    return self._json({"ok": False, "text": "Chip-Daten fehlen"}, 400)
+                app.meldung("Lege Rolle aus dem Chip an …")
+                app.auftrag("bambu", tag=str(d["tag"]).upper()[:32], bambu=d["bambu"])
             elif pfad == "/api/spulen":
                 app.auftrag("spulen", sorte=d["sorte"], delta=int(d["delta"]))
             elif pfad == "/api/feld":

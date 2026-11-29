@@ -67,6 +67,12 @@ class HaClient:
                  if isinstance(x, dict) and x.get("name") and 0 < int(x.get("g") or 0) < 1500],
                 {str(k).upper(): str(v) for k, v in je.items() if k and v})
 
+    def bambu_chip(self, tag, bambu):
+        """Rolle mit Bambu-Lab-Chip beim SchichtLohn-Server anlegen oder einer vorhandenen Sorte zuordnen.
+        Home Assistant kennt das nicht (404). Liefert den Antworttext des Servers."""
+        antwort = self._post("/api/bambu_chip", {"tag": tag, "bambu": bambu})
+        return str((antwort or {}).get("text") or "") if isinstance(antwort, dict) else ""
+
     def beschreibung_setzen(self, item_uid, beschreibung):
         self._post("/api/services/todo/update_item",
                    {"entity_id": self.todo, "item": item_uid, "description": beschreibung})
