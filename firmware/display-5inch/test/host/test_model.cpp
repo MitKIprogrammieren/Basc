@@ -158,6 +158,17 @@ int main() {
     PRUEFE(d["spulen"] == 0 && d["reste"].size() == 0);
     PRUEFE(!spulen_aendern(R"({"spulen":0})", -1).geaendert);
 
+    // Prüf-Vermerk abhaken, zuletzt gewogen merken
+    {
+        Aenderung p = feld_setzen(R"({"spulen":1,"pruefen":"nachgetragen","pruefen_seit":"01.12.2026"})", "pruefen", "");
+        PRUEFE(p.geaendert && p.beschreibung.find("pruefen") == std::string::npos);
+        PRUEFE(!feld_setzen(R"({"spulen":1})", "pruefen", "").geaendert);
+        PRUEFE(!feld_setzen(R"({"pruefen":"x"})", "pruefen", "neu").geaendert);
+        std::string g = gewogen_setzen(R"({"spulen":1})", 582, 1764600000LL);
+        PRUEFE(g.find("\"gewogen\":{\"t\":1764600000,\"g\":582}") != std::string::npos);
+        PRUEFE(gewogen_setzen(R"({"spulen":1})", 582, 0) == R"({"spulen":1})");
+    }
+
     printf(fehler ? "%d Fehler\n" : "Modell: alle Tests bestanden\n", fehler);
     return fehler ? 1 : 0;
 }

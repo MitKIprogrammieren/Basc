@@ -74,7 +74,10 @@ Aenderung tag_zuordnen(const std::string& beschreibung, const std::string& tag);
 Aenderung tag_entfernen(const std::string& beschreibung, const std::string& tag);
 // Spulenzahl um delta ändern (+1 / -1).
 Aenderung spulen_aendern(const std::string& beschreibung, int delta);
-// Freies Textfeld setzen (nur "ort" und "getrocknet"); leerer Wert löscht das Feld.
+// Freies Textfeld setzen ("ort", "getrocknet", "leer_g"; "pruefen" nur leer = Prüf-Vermerk abhaken); leerer Wert löscht das Feld.
 Aenderung feld_setzen(const std::string& beschreibung, const std::string& feld, const std::string& wert);
+
+// Zeitpunkt und Gewicht des letzten Wiegens merken ("gewogen": {"t": Unixzeit, "g": netto}); zeit <= 0 = unverändert.
+std::string gewogen_setzen(const std::string& beschreibung, int netto_g, long long zeit);
 
 uint32_t hex_zu_rgb(const std::string& hex, uint32_t standard = 0x888888);

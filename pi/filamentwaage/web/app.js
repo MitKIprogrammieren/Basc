@@ -245,6 +245,18 @@ ${matt ? `<ellipse cx="18" cy="22" rx="8.3" ry="15.6" fill="#000" fill-opacity="
 ${matt ? "" : `<path d="M12.2 11.6c1.3-2.9 3.1-4.7 4.9-5.1" stroke="#fff" stroke-opacity="${seide || metal ? ".85" : ".5"}" stroke-width="${seide || metal ? "1.3" : ".9"}" fill="none" stroke-linecap="round"/>`}</g></svg></span>`;
 }
 
+/** Spule wie im SchichtLohn-Lager (slspule.js): Spulentyp je Marke (Polymaker = Pappspule …), Füllstand aus dem Rest.
+ *  extra.reste: Füllstand vorgeben (z. B. gerade gewogen), extra.leer: Name der gewählten Leerspule bestimmt den Spulentyp. */
+window.SL_SPULE_CFG = { spuleEffekte: "aus" };
+function spuleSL(s, groesse, extra = {}) {
+  if (!window.slSpule || !s) return rolle(s ? s.hex : "#9e9e9e", s ? s.besonderheiten : [], groesse);
+  const e = { hersteller: s.hersteller || "", gewicht: s.gewicht || 1000, spulen: s.spulen ?? 1, reste: extra.reste || s.reste || [],
+    refills: s.refills || 0, raw: { ausfuehrung: s.ausfuehrung || "", leer_spule: extra.leer || "" }, _spuleZeigen: !!extra.leer };
+  return slSpule(s.hex, `rolle ${groesse}`, s.besonderheiten || [], e);
+}
+/** Kleines Schildchen mit dem Namen auf der Rolle (z. B. „PolyTerra“ bei Panchroma Matte) */
+const rollenName = (s) => (s && s.rolle_name ? ` <span class="rn" title="So steht es auf der Rolle">${esc(s.rolle_name)}</span>` : "");
+
 // ------------------------------------------------------------ Wiegen
 function karteChips(chips) {
   $("k-chips").innerHTML = chips.map(([t, a]) => `<span class="chip ${a}">${esc(t)}</span>`).join("");
@@ -274,11 +286,15 @@ function wiegen() {
 
   const farbe = proz < 15 && da ? "var(--rot)" : "var(--gruen)";
   ringZeichnen(proz, farbe);
-  const rk = sorte ? sorte.uid : bambu ? "bambu" + bambu.farbe : "";
-  if ($("spule").dataset.k !== rk || !$("spule").firstChild) {  // nur neu zeichnen, wenn sich die Sorte ändert
+  // Füllstand in 25-g-Schritten, damit die Spule beim Messen nicht ständig neu gezeichnet wird
+  const fuell = da && netto > 0 ? [Math.max(25, Math.round(netto / 25) * 25)] : null;
+  const leerName = gewaehlt ? gewaehlt.name : "";
+  const rk = (sorte ? sorte.uid : bambu ? "bambu" + bambu.farbe : "") + "|" + (fuell ? fuell[0] : "") + "|" + leerName;
+  if ($("spule").dataset.k !== rk || !$("spule").firstChild) {  // nur neu zeichnen, wenn sich Sorte, Füllstand oder Leerspule ändern
     $("spule").dataset.k = rk;
-    $("spule").innerHTML = sorte ? rolle(sorte.hex, sorte.besonderheiten, "rgross")
-      : bambu ? rolle(bambuHex(bambu), [], "rgross") : rolle("#3a4048", ["matt"], "rgross leer");
+    $("spule").innerHTML = sorte ? spuleSL(sorte, "rgross", { reste: fuell, leer: leerName })
+      : bambu ? spuleSL({ hex: bambuHex(bambu), hersteller: "Bambu Lab", gewicht: bambu.gewicht || 1000, spulen: 1, reste: [], besonderheiten: [] }, "rgross", { reste: fuell, leer: leerName })
+      : rolle("#3a4048", ["matt"], "rgross leer");
   }
   $("zahl").textContent = da ? netto : 0;
   $("zahl").classList.toggle("vierstellig", da && netto >= 1000);
@@ -286,7 +302,10 @@ function wiegen() {
   const fastLeer = z.sensor_ok && da && netto <= 30;
   $("proz").textContent = !z.sensor_ok ? "Sensor antwortet nicht"
     : !da ? "Spule auflegen" : fastLeer ? "Achtung: ±10 g möglich" : `${proz} % von ${gramm(soll)}${z.stabil ? "" : " · misst …"}`;
-  $("proz").style.color = fastLeer ? "var(--orange-t)" : "";
+  const knapp = z.sensor_ok && da && netto < (window.KNAPP_G || 100);
+  if (knapp && !fastLeer) $("proz").textContent = `${proz} % von ${gramm(soll)} · fast leer${z.stabil ? "" : " · misst …"}`;
+  $("proz").style.color = fastLeer || knapp ? "var(--orange-t)" : "";
+  karteExtra(sorte, netto, da, z);
   $("chip-brutto").textContent = `Brutto ${gramm(brutto)}`;
   $("chip-leer").textContent = gewaehlt ? `${spuleKurz(gewaehlt.name)} ${gramm(leer)} ▾` : `Leerspule ${gramm(leer)} ▾`;
   $("chip-leer").classList.toggle("g", !!gewaehlt);
@@ -300,9 +319,10 @@ function wiegen() {
     $("k-titel").textContent = tag ? `Erkannt · NFC ${leser}` : "Gewählte Sorte";
     $("k-swatch").className = "k-rolle";
     $("k-swatch").style.background = "";
-    $("k-swatch").innerHTML = rolle(sorte.hex, sorte.besonderheiten, "r34");
+    $("k-swatch").innerHTML = spuleSL(sorte, "r34");
     $("k-name").textContent = kurzname(sorte);
-    $("k-sub").textContent = sorte.hersteller;
+    $("k-name").title = kurzname(sorte);
+    $("k-sub").innerHTML = esc(sorte.hersteller) + rollenName(sorte);
     const c = sorte.besonderheiten.slice(0, 2).map((b) => [b, ""]);
     c.push([`${spulenText(sorte.spulen)} im Lager`, "g"]);
     if (sorte.reste.length) c.push([`Rest bisher ${gramm(sorte.reste[sorte.reste.length - 1])}`, "o"]);
@@ -317,7 +337,7 @@ function wiegen() {
     $("k-titel").textContent = `Bambu-Tag · NFC ${leser}`;
     $("k-swatch").className = "k-rolle";
     $("k-swatch").style.background = "";
-    $("k-swatch").innerHTML = rolle(bambuHex(bambu), [], "r34");
+    $("k-swatch").innerHTML = spuleSL({ hex: bambuHex(bambu), hersteller: "Bambu Lab", gewicht: bambu.gewicht || 1000, spulen: 1, reste: [], besonderheiten: [] }, "r34");
     $("k-name").textContent = bambu.detail || bambu.typ || "Bambu Lab";
     $("k-sub").textContent = ["Bambu Lab", bambu.material_id, bambu.variante].filter(Boolean).join(" · ");
     S.vorschlag = vorschlagFuerSlot({ filament_id: bambu.material_id, hex: bambuHex(bambu) });
@@ -771,8 +791,8 @@ document.addEventListener("click", (e) => {
 
 function zeileHtml(s, q, vorschlag) {
   return `<div class="zeile${s === vorschlag ? " vorschlag" : ""}" data-uid="${esc(s.uid)}">
-      ${rolle(s.hex, s.besonderheiten, "r30")}
-      <div class="spalte gap2 wachsen minw0"><span class="ellipse" style="font-weight:600;font-size:15px">${markiere(kurzname(s), q)}</span>
+      ${spuleSL(s, "r30")}
+      <div class="spalte gap2 wachsen minw0"><span class="ellipse" style="font-weight:600;font-size:15px">${markiere(kurzname(s), q)}${rollenName(s)}</span>
         <span class="sub14 ellipse unterzeile">${logosAn() && s.hersteller ? herstellerLogo(s.hersteller, q) + markiere([...s.besonderheiten.slice(0, 2), s.ort].filter(Boolean).map((x) => ` · ${x}`).join(""), q)
           : markiere(unterzeile(s) + (s.ort ? ` · ${s.ort}` : ""), q)}</span></div>
       ${s === vorschlag ? '<span class="chip ams">Vorschlag aus AMS</span>' : s.nfc.length ? '<span class="chip b">NFC</span>' : ""}
@@ -868,10 +888,10 @@ function reste() {
   for (const s of S.sorten) for (const g of s.reste) alle.push([s, g]);
   alle.sort((a, b) => b[1] - a[1]);
   $("reste").innerHTML = alle.length ? alle.slice(0, 7).map(([s, g]) => `<div class="rest-zeile">
-      ${rolle(s.hex, s.besonderheiten, "r22")}
+      ${spuleSL(s, "r22", { reste: [g] })}
       <div class="wachsen minw0"><div class="ellipse" style="font-size:13px;font-weight:600">${esc(kurzname(s))}</div>
         <div class="balken"><div style="width:${Math.max(2, (g * 100) / s.gewicht)}%;background:${g < 250 ? "var(--rot)" : "var(--orange)"}"></div></div></div>
-      <span style="font-size:13px;font-weight:700;width:50px;text-align:right">${gramm(g)}</span></div>`).join("")
+      <span style="font-size:13px;font-weight:700;min-width:50px;text-align:right;white-space:nowrap;flex:0 0 auto">${gramm(g)}</span></div>`).join("")
     : '<span class="sub14">Keine angebrochenen Rollen</span>';
 }
 
@@ -936,8 +956,8 @@ function detail() {
   ziel.innerHTML = `
     <section class="panel gruen links300">
       <div class="reihe gap10 mitte"><button class="knopf rahmen zurueck" id="d-zurueck" aria-label="Zurück zum Lager">‹</button>
-        <div class="spalte minw0"><span class="name20 ellipse">${esc(kurzname(s))}</span><span class="sub14">${logosAn() ? herstellerLogo(s.hersteller) : esc(s.hersteller)}</span></div></div>
-      <div class="reihe gap12 mitte">${rolle(s.hex, s.besonderheiten, "r64")}
+        <div class="spalte minw0"><span class="name20 ellipse">${esc(kurzname(s))}${rollenName(s)}</span><span class="sub14">${logosAn() ? herstellerLogo(s.hersteller) : esc(s.hersteller)}</span></div></div>
+      <div class="reihe gap12 mitte">${spuleSL(s, "r64")}
         <div class="spalte gap6"><div class="chips">${chips}</div><span class="sub14">${komma(s.durchmesser, 2)} mm · ${gramm(s.gewicht)}</span></div></div>
       <div class="reihe gap10"><div class="kachel"><b>${s.spulen}</b><span>Spulen</span></div>
         <div class="kachel"><b>${s.reste.length}</b><span>angebrochen</span></div></div>
@@ -2056,3 +2076,49 @@ amsLaden();
 setInterval(amsLaden, 30000);
 
 logoSetzen("#4caf50");  // bis die Einstellungen da sind
+
+// ------------------------------------------------------------ Karte: Prüf-Vermerk, fast leer, zuletzt gewogen
+var KNAPP_G = 100;  // ab hier „fast leer“ und Angebot für die Einkaufsliste
+function vorZeit(t) {
+  const s = Date.now() / 1000 - t;
+  if (s < 90) return "gerade eben";
+  if (s < 3600) return `vor ${Math.round(s / 60)} Min.`;
+  if (s < 86400) return `vor ${Math.round(s / 3600)} Std.`;
+  const tage = Math.round(s / 86400);
+  return tage === 1 ? "gestern" : tage < 60 ? `vor ${tage} Tagen` : new Date(t * 1000).toLocaleDateString("de-DE");
+}
+function karteExtra(sorte, netto, da, z) {
+  const box = $("k-extra");
+  if (!box) return;
+  let h = "";
+  if (sorte) {
+    const gw = sorte.gewogen;
+    if (gw && gw.t > 0) {
+      const diff = da && z.stabil && gw.g > 0 ? gw.g - netto : 0;
+      h += `<div class="kx-zeile" title="${gw.g > 0 ? `Damals ${gramm(gw.g)}` : ""}">Gewogen ${esc(vorZeit(gw.t))}${
+        diff >= 5 ? ` · <b>seitdem −${gramm(diff)}</b>` : gw.g > 0 ? ` · ${gramm(gw.g)}` : ""}</div>`;
+    }
+    if (sorte.pruefen) {
+      h += `<div class="kx-pruef" title="${esc(sorte.pruefen)}"><span>Bitte prüfen</span>
+        <button class="knopf rahmen kx-knopf" data-kx="geprueft">✓ Geprüft</button></div>`;
+    }
+    if (da && netto < KNAPP_G && istSL()) {
+      h += (S.einkaufGesetzt ||= {})[sorte.uid] ? `<div class="kx-zeile"><span class="chip g">Auf der Einkaufsliste ✓</span></div>`
+        : `<div class="kx-knapp"><span>Fast leer</span><button class="knopf rahmen kx-knopf" data-kx="einkauf">+ Einkaufsliste</button></div>`;
+    }
+  }
+  if (box.dataset.h !== h) { box.dataset.h = h; box.innerHTML = h; }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("[data-kx]");
+  const s = S.aktiv && S.aktiv.sorte;
+  if (!b || !s) return;
+  if (b.dataset.kx === "geprueft") {
+    post("/api/feld", { sorte: s.uid, feld: "pruefen", wert: "" });
+    s.pruefen = "";
+  } else if (b.dataset.kx === "einkauf") {
+    post("/api/einkauf", { sorte: s.uid, an: true });
+    (S.einkaufGesetzt ||= {})[s.uid] = true;
+  }
+  if (S.z) karteExtra(s, S.aktiv.netto, S.aktiv.da, S.z);
+});

@@ -65,6 +65,16 @@ std::string grammtext(int g) { return std::to_string(g) + " g"; }
 
 }  // namespace
 
+std::string gewogen_setzen(const std::string& beschreibung, int netto, long long zeit) {
+    if (zeit <= 0) return beschreibung;
+    JsonDocument doc;
+    if (!lesen(beschreibung, doc)) return beschreibung;
+    JsonObject g = doc["gewogen"].to<JsonObject>();
+    g["t"] = zeit;
+    g["g"] = netto;
+    return schreiben(doc);
+}
+
 uint32_t hex_zu_rgb(const std::string& hex, uint32_t standard) {
     if (hex.size() != 7 || hex[0] != '#') return standard;
     char* ende = nullptr;
@@ -374,6 +384,18 @@ Aenderung feld_setzen(const std::string& beschreibung, const std::string& feld, 
         }
         a.geaendert = true;
         a.beschreibung = schreiben(doc);
+        return a;
+    }
+    if (feld == "pruefen") {  // Prüf-Vermerk (z. B. nachgetragene Rolle) an der Waage abhaken
+        JsonDocument doc;
+        if (!lesen(beschreibung, doc)) { a.meldung = "Eintrag nicht lesbar"; return a; }
+        if (!wert.empty()) { a.meldung = "Vermerk nur abhaken"; return a; }
+        if (doc["pruefen"].isNull() && doc["pruefen_seit"].isNull()) { a.meldung = "Unverändert"; return a; }
+        doc.remove("pruefen");
+        doc.remove("pruefen_seit");
+        a.geaendert = true;
+        a.beschreibung = schreiben(doc);
+        a.meldung = "Geprüft – Vermerk entfernt";
         return a;
     }
     if (feld != "ort" && feld != "getrocknet") { a.meldung = "Unbekanntes Feld"; return a; }

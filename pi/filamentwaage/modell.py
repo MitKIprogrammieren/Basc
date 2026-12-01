@@ -63,7 +63,8 @@ def hex_zu_rgb(h, standard="#888888"):
 
 
 # Zusätzliche Werte, die SchichtLohn pro Sorte speichert – nur durchgereicht für die Etikett-Zeilen
-DRUCKPROFIL = ("mvs", "k", "kammer", "schwund", "buegeln_tempo", "buegeln_flow", "ams", "ams_modelle", "sku", "sl_id")
+DRUCKPROFIL = ("mvs", "k", "kammer", "schwund", "buegeln_tempo", "buegeln_flow", "ams", "ams_modelle", "sku", "sl_id",
+               "rolle_name", "pruefen", "ausfuehrung")
 
 
 @dataclass
@@ -185,6 +186,8 @@ def sorte_aus_eintrag(uid, summary, beschreibung):
     s.codes = [str(c) for c in d.get("codes") or [] if isinstance(c, str)]
     s.nfc = [str(c) for c in d.get("nfc") or [] if isinstance(c, str)]
     s.druckprofil = {k: d[k] for k in DRUCKPROFIL if isinstance(d.get(k), (bool, int, float, str)) and d.get(k) != ""}
+    if isinstance(d.get("gewogen"), dict):  # zuletzt gewogen: {"t": Unixzeit, "g": netto}
+        s.druckprofil["gewogen"] = {"t": _int(d["gewogen"].get("t"), 0), "g": _int(d["gewogen"].get("g"), -1)}
     return s
 
 
@@ -364,8 +367,31 @@ def spulen_aendern(beschreibung, delta):
     return Aenderung(True, _schreiben(d), f"{neu} Spule" + ("" if neu == 1 else "n"))
 
 
+def gewogen_merken(a, netto):
+    """Nach dem Speichern des Rests Zeitpunkt und Gewicht des Wiegens vermerken ("gewogen": {"t", "g"})."""
+    import time
+    if a.geaendert and a.beschreibung:
+        d = _lesen(a.beschreibung)
+        if d is not None:
+            d["gewogen"] = {"t": int(time.time()), "g": int(netto)}
+            a.beschreibung = _schreiben(d)
+    return a
+
+
 def feld_setzen(beschreibung, feld, wert):
-    """Lagerort ("ort") oder Trocknungsdatum ("getrocknet", JJJJ-MM-TT) setzen; leer = löschen."""
+    """Lagerort ("ort") oder Trocknungsdatum ("getrocknet", JJJJ-MM-TT) setzen; leer = löschen.
+    "pruefen" nur mit leerem Wert: Prüf-Vermerk (nachgetragene Rolle) abhaken."""
+    if feld == "pruefen":
+        d = _lesen(beschreibung)
+        if d is None:
+            return Aenderung(meldung="Eintrag nicht lesbar")
+        if str(wert or "").strip():
+            return Aenderung(meldung="Vermerk nur abhaken")
+        if "pruefen" not in d and "pruefen_seit" not in d:
+            return Aenderung(meldung="Unverändert")
+        d.pop("pruefen", None)
+        d.pop("pruefen_seit", None)
+        return Aenderung(True, _schreiben(d), "Geprüft – Vermerk entfernt")
     if feld not in ("ort", "getrocknet"):
         return Aenderung(meldung="Unbekanntes Feld")
     wert = str(wert or "").strip()

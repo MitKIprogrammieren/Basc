@@ -73,6 +73,11 @@ class HaClient:
         antwort = self._post("/api/bambu_chip", {"tag": tag, "bambu": bambu})
         return str((antwort or {}).get("text") or "") if isinstance(antwort, dict) else ""
 
+    def einkauf_merken(self, uid, an=True):
+        """SchichtLohn-Server: Sorte auf die Einkaufsliste setzen (an=False: wieder davon nehmen)."""
+        antwort = self._post("/api/einkauf_merken", {"uid": uid, "an": bool(an)})
+        return antwort.get("text", "") if isinstance(antwort, dict) else ""
+
     def beschreibung_setzen(self, item_uid, beschreibung):
         self._post("/api/services/todo/update_item",
                    {"entity_id": self.todo, "item": item_uid, "description": beschreibung})

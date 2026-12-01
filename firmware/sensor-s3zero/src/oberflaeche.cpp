@@ -3,7 +3,7 @@
 // Die Webdateien sind dieselben wie auf dem Pi (pi/filamentwaage/web), sie liegen gzip-komprimiert
 // im Dateisystem (LittleFS, siehe tools/web_daten.py). Die API verhält sich wie pi/filamentwaage/app.py:
 //   GET  /api/zustand, /api/lager, /api/ereignisse (Server-Sent Events), /api/einstellungen, /api/wlan/netze
-//   POST /api/tara, /api/kalibrieren, /api/rest, /api/zuordnen, /api/bambu_anlegen, /api/spulen, /api/neu_laden,
+//   POST /api/tara, /api/kalibrieren, /api/rest, /api/zuordnen, /api/bambu_anlegen, /api/spulen, /api/einkauf, /api/neu_laden,
 //        /api/einstellungen, /api/wlan, /api/ha, /api/ha/test, /api/system
 // Home Assistant wird in einem eigenen Task angesprochen, damit der Webserver nie wartet.
 
@@ -154,7 +154,7 @@ void einst_json(JsonDocument& d) {
 }
 
 // ---------------------------------------------------------------- Home Assistant (eigener Task)
-enum class Art { LADEN, REST, SPULEN, ZUORDNEN, TEST, FELD, LEERSPULE, LEERSPULE_TAG, BAMBU };
+enum class Art { LADEN, REST, SPULEN, ZUORDNEN, TEST, FELD, LEERSPULE, LEERSPULE_TAG, BAMBU, EINKAUF };
 struct Auftrag {
     Art art;
     std::string sorte, tag;
@@ -630,7 +630,12 @@ void arbeiter(void*) {
         bool ok = true;
         switch (a->art) {
             case Art::REST:
-                ok = aendern(a->sorte, [&](const std::string& b) { return rest_speichern(b, a->zahl, a->tag, a->ziel); }, text, fehler);
+                ok = aendern(a->sorte, [&](const std::string& b) {
+                    Aenderung x = rest_speichern(b, a->zahl, a->tag, a->ziel);
+                    const time_t jetzt = time(nullptr);  // Uhrzeit erst nach NTP gültig
+                    if (x.geaendert && jetzt > 1700000000) x.beschreibung = gewogen_setzen(x.beschreibung, a->zahl, (long long)jetzt);
+                    return x;
+                }, text, fehler);
                 break;
             case Art::SPULEN:
                 ok = aendern(a->sorte, [&](const std::string& b) { return spulen_aendern(b, a->zahl); }, text, fehler);
@@ -680,6 +685,17 @@ void arbeiter(void*) {
                 if (ok) {
                     JsonDocument d;
                     text = !deserializeJson(d, antwort) && d["text"].is<const char*>() ? d["text"].as<const char*>() : "Rolle angelegt";
+                }
+                break;
+            }
+            case Art::EINKAUF: {  // Sorte beim SchichtLohn-Server auf die Einkaufsliste setzen (wert = {"uid", "an"})
+                HaClient ha;
+                std::string antwort;
+                ok = client_fuer(ha_cfg(), ha, fehler) && ha.anfrage("/api/einkauf_merken", a->wert, antwort, fehler);
+                if (!ok && fehler.find("404") != std::string::npos) fehler = "Einkaufsliste geht nur mit dem SchichtLohn-Server (ab 3.40)";
+                if (ok) {
+                    JsonDocument d;
+                    text = !deserializeJson(d, antwort) && d["text"].is<const char*>() ? d["text"].as<const char*>() : "Auf die Einkaufsliste gesetzt";
                 }
                 break;
             }
@@ -903,7 +919,8 @@ void sorte_json(JsonObject o, const Filament& f) {
     // Werte für die Etikett-Zeilen (Flow, TD, K-Wert … aus SchichtLohn) unverändert aus der Beschreibung
     JsonDocument d;
     if (!f.description.empty() && !deserializeJson(d, f.description)) {
-        for (const char* k : {"flow", "td", "mvs", "k", "kammer", "schwund", "buegeln_tempo", "buegeln_flow", "ams", "ams_modelle", "sku", "sl_id"})
+        for (const char* k : {"flow", "td", "mvs", "k", "kammer", "schwund", "buegeln_tempo", "buegeln_flow", "ams", "ams_modelle", "sku", "sl_id",
+                              "rolle_name", "pruefen", "gewogen", "ausfuehrung"})
             if (!d[k].isNull()) o[k] = d[k];
     }
 }
@@ -1344,6 +1361,15 @@ void routen() {
         Auftrag* a = new Auftrag{Art::BAMBU, "", tag.c_str(), 0, {}};
         serializeJson(b, a->wert);
         meldung("Lege Rolle aus dem Chip an …");
+        auftrag(a);
+        angenommen(r);
+    });
+    post("/api/einkauf", [](AsyncWebServerRequest* r, JsonObject o) {
+        JsonDocument b;
+        b["uid"] = o["sorte"] | "";
+        b["an"] = o["an"] | true;
+        Auftrag* a = new Auftrag{Art::EINKAUF, o["sorte"] | "", "", 0, {}};
+        serializeJson(b, a->wert);
         auftrag(a);
         angenommen(r);
     });

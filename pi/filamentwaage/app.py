@@ -178,11 +178,20 @@ class Anwendung:
             try:
                 text = ""
                 if art == "rest":
-                    text = self._aendern(d["sorte"], lambda b: modell.rest_speichern(b, int(d["netto"]), d.get("tag", ""), d.get("ziel")))
+                    text = self._aendern(d["sorte"], lambda b: modell.gewogen_merken(modell.rest_speichern(b, int(d["netto"]), d.get("tag", ""), d.get("ziel")), int(d["netto"])))
                 elif art == "spulen":
                     text = self._aendern(d["sorte"], lambda b: modell.spulen_aendern(b, int(d["delta"])))
                 elif art == "feld":
                     text = self._aendern(d["sorte"], lambda b: modell.feld_setzen(b, d["feld"], d.get("wert", "")))
+                elif art == "einkauf":
+                    if self.demo_ohne_ha:
+                        raise HaFehler("Einkaufsliste geht nur mit dem SchichtLohn-Server")
+                    try:
+                        text = self.ha.einkauf_merken(d["sorte"], d.get("an", True)) or "Auf die Einkaufsliste gesetzt"
+                    except HaFehler as e:
+                        if "404" in str(e):
+                            raise HaFehler("Einkaufsliste geht nur mit dem SchichtLohn-Server (ab 3.40)") from e
+                        raise
                 elif art == "zuordnen":
                     tag = d["tag"]
                     with self.lock:
@@ -496,6 +505,8 @@ def handler_fuer(app: Anwendung):
                 app.auftrag("bambu", tag=str(d["tag"]).upper()[:32], bambu=d["bambu"])
             elif pfad == "/api/spulen":
                 app.auftrag("spulen", sorte=d["sorte"], delta=int(d["delta"]))
+            elif pfad == "/api/einkauf":
+                app.auftrag("einkauf", sorte=str(d.get("sorte", "")), an=d.get("an", True) is not False)
             elif pfad == "/api/feld":
                 app.auftrag("feld", sorte=d["sorte"], feld=str(d.get("feld", "")), wert=str(d.get("wert", "")))
             elif pfad == "/api/leerspule" and d.get("tag"):

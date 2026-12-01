@@ -82,6 +82,17 @@ class ModellTest(unittest.TestCase):
         b = m.tag_entfernen(a.beschreibung, "04BB")
         self.assertNotIn("nfc", json.loads(b.beschreibung))
 
+    def test_pruefen_und_gewogen(self):
+        a = m.feld_setzen(json.dumps({"spulen": 1, "pruefen": "nachgetragen", "pruefen_seit": "01.12.2026"}), "pruefen", "")
+        self.assertTrue(a.geaendert)
+        self.assertNotIn("pruefen", json.loads(a.beschreibung))
+        self.assertFalse(m.feld_setzen(json.dumps({"spulen": 1}), "pruefen", "").geaendert)
+        r = m.gewogen_merken(m.rest_speichern(BLUE_GRAY, 540, ""), 540)
+        self.assertEqual(json.loads(r.beschreibung)["gewogen"]["g"], 540)
+        s = m.sorte_aus_eintrag("u", "x", json.dumps({"spulen": 1, "rolle_name": "PolyTerra", "pruefen": "p", "gewogen": {"t": 5, "g": 300}}))
+        d = s.als_dict()
+        self.assertEqual((d["rolle_name"], d["pruefen"], d["gewogen"]), ("PolyTerra", "p", {"t": 5, "g": 300}))
+
     def test_spulen(self):
         self.assertEqual(json.loads(m.spulen_aendern(BLUE_GRAY, -1).beschreibung)["spulen"], 4)
         d = json.loads(m.spulen_aendern('{"spulen":1,"reste":[300]}', -1).beschreibung)
