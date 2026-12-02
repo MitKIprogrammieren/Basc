@@ -252,7 +252,43 @@ function spuleSL(s, groesse, extra = {}) {
   if (!window.slSpule || !s) return rolle(s ? s.hex : "#9e9e9e", s ? s.besonderheiten : [], groesse);
   const e = { hersteller: s.hersteller || "", gewicht: s.gewicht || 1000, spulen: s.spulen ?? 1, reste: extra.reste || s.reste || [],
     refills: s.refills || 0, raw: { ausfuehrung: s.ausfuehrung || "", leer_spule: extra.leer || "" }, _spuleZeigen: !!extra.leer };
-  return slSpule(s.hex, `rolle ${groesse}`, s.besonderheiten || [], e);
+  const html = slSpule(s.hex, `rolle ${groesse}`, s.besonderheiten || [], e);
+  // Die große Spule beim Wiegen bleibt eine echte Grafik, alle kleinen werden zu Bildern (Lager mit vielen Sorten lädt sonst sehr lange)
+  return groesse === "rgross" ? html : spuleBild(html, `rolle ${groesse}`);
+}
+
+/* Spule als Bild: jede Zeichnung wird einmal zu einer SVG-Datei im Speicher (nur mit den Vorlagen, die sie braucht)
+   und danach überall wiederverwendet. Statt ~4 KB Grafik je Zeile steht dann nur noch ein <img> in der Seite. */
+const SPULEN_BILDER = new Map();
+let SPULEN_VORLAGEN = null;
+function spulenVorlagen() {
+  if (SPULEN_VORLAGEN) return SPULEN_VORLAGEN;
+  SPULEN_VORLAGEN = new Map();
+  try {
+    const d = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg"><defs>${window.slSpuleDefs || ""}</defs></svg>`, "image/svg+xml");
+    for (const el of d.querySelectorAll("defs > [id]")) SPULEN_VORLAGEN.set(el.id, new XMLSerializer().serializeToString(el));
+  } catch (e) { /* ohne Vorlagen: Spule ohne Schattierung */ }
+  return SPULEN_VORLAGEN;
+}
+function spuleBild(html, cls) {
+  let url = SPULEN_BILDER.get(html);
+  if (!url) {
+    const m = html.match(/<svg[\s\S]*<\/svg>/);
+    if (!m || !window.Blob || !window.URL) return html;
+    let svg = m[0];
+    const v = spulenVorlagen(), noetig = new Set(), offen = [...svg.matchAll(/url\(#([\w-]+)\)|href="#([\w-]+)"/g)].map((x) => x[1] || x[2]);
+    while (offen.length) {  // Vorlagen können selbst wieder Vorlagen benutzen
+      const id = offen.pop();
+      if (noetig.has(id) || !v.has(id)) continue;
+      noetig.add(id);
+      for (const x of v.get(id).matchAll(/url\(#([\w-]+)\)|href="#([\w-]+)"/g)) offen.push(x[1] || x[2]);
+    }
+    const defs = [...noetig].map((id) => v.get(id)).join("");
+    svg = svg.replace(/^<svg\b([^>]*)>/, (_, a) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="44" height="44"${a.replace(/\saria-hidden="true"/, "")}>${defs ? `<defs>${defs}</defs>` : ""}`);
+    url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    SPULEN_BILDER.set(html, url);
+  }
+  return `<span class="${cls} slb"><img src="${url}" alt="" decoding="async" draggable="false"></span>`;
 }
 /** Kleines Schildchen mit dem Namen auf der Rolle (z. B. „PolyTerra“ bei Panchroma Matte) */
 const rollenName = (s) => (s && s.rolle_name ? ` <span class="rn" title="So steht es auf der Rolle">${esc(s.rolle_name)}</span>` : "");
@@ -461,13 +497,31 @@ function tagSorte(b) {
 function herstellerLogo(name, frage) {
   if (!name) return "";
   const v = S.et && S.et.bilder ? S.et.bilder[name] || 0 : 0;
-  return `<span class="hlogo"><img src="/api/hersteller_bild?name=${encodeURIComponent(name)}${v ? `&v=${v}` : ""}" alt="" loading="lazy"
+  const fertig = logoGemerkt(name, v);  // schon einmal aufbereitet: sofort zeigen, ohne die Waage zu fragen
+  if (fertig) return `<span class="hlogo bereit"><img src="${fertig}" alt="" data-fertig="1"><span class="hname">${frage ? markiere(name, frage) : esc(name)}</span></span>`;
+  return `<span class="hlogo" data-name="${esc(name)}" data-v="${v}"><img src="/api/hersteller_bild?name=${encodeURIComponent(name)}${v ? `&v=${v}` : ""}" alt="" loading="lazy"
     onload="logoFaerben(this)" onerror="this.parentNode.classList.add('fehlt')"><span class="hname">${frage ? markiere(name, frage) : esc(name)}</span></span>`;
 }
 const logosAn = () => S.lager.logos !== false;
 
 // Logo in Originalfarben, aber ohne weißen Hintergrund (durchsichtig).
 const LOGO_FARBIG = new Map();
+// Fertig aufbereitete Logos bleiben im Browser gespeichert (je Name, Bild-Version und Schriftfarbe),
+// damit das Lager beim nächsten Öffnen nicht wieder jedes Logo über die Waage holen muss.
+let LOGO_SPEICHER = null;
+const logoSchrift = () => getComputedStyle(document.body).color;
+function logoSpeicher() {
+  if (LOGO_SPEICHER) return LOGO_SPEICHER;
+  try { LOGO_SPEICHER = JSON.parse(localStorage.getItem("fl_logos") || "{}") || {}; } catch (e) { LOGO_SPEICHER = {}; }
+  return LOGO_SPEICHER;
+}
+function logoGemerkt(name, v) { return logoSpeicher()[`${name}|${v}|${logoSchrift()}`] || ""; }
+function logoMerken(name, v, farbe, url) {
+  const m = logoSpeicher();
+  for (const k of Object.keys(m)) if (k.startsWith(name + "|")) delete m[k];  // ältere Fassungen raus
+  m[`${name}|${v}|${farbe}`] = url;
+  try { localStorage.setItem("fl_logos", JSON.stringify(m)); } catch (e) { /* Speicher voll: nur bis zum Neuladen */ }
+}
 function logoFaerben(img) {
   const box = img.parentNode;
   if (!img.naturalWidth) { box.classList.add("fehlt"); return; }
@@ -527,6 +581,7 @@ function logoFaerben(img) {
     x.putImageData(d, 0, 0);
     const url = c.toDataURL("image/png");
     LOGO_FARBIG.set(schluessel, url);
+    if (box.dataset.name) logoMerken(box.dataset.name, box.dataset.v || "0", logoSchrift(), url);
     fertig(url);
   } catch (e) { box.classList.add("bereit"); }
 }

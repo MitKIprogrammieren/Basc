@@ -356,6 +356,8 @@ label.knopf input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .hlogo img { height: 16px; max-width: 90px; object-fit: contain; visibility: hidden; }
 .hlogo.bereit img { visibility: visible; }
 .hlogo .hname { display: none; }
+.hlogo:not(.bereit):not(.fehlt) img { width: 0; }
+.hlogo:not(.bereit):not(.fehlt) .hname { display: inline; opacity: .55; }  /* Name, solange das Logo noch lädt */
 .hlogo.fehlt img { display: none; } .hlogo.fehlt .hname { display: inline; }
 .unterzeile { display: flex; align-items: center; gap: 0; }
 
@@ -463,3 +465,7 @@ html.hochformat, html.hochformat body { height: auto; min-height: 100%; overflow
   border: 1px solid rgba(255,167,38,.6); color: var(--orange-t); font-size: 12px; }
 .kx-pruef span, .kx-knapp span { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kx-knopf { height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap; flex: 0 0 auto; border-radius: 7px; }
+
+/* Spule als Bild (spuleBild) */
+.slb { display: inline-flex; flex: none; }
+.slb img { width: 100%; height: 100%; display: block; }

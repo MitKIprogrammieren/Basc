@@ -1011,7 +1011,7 @@ void routen() {
         else
             r->send(200, "text/html; charset=utf-8", SEITE_OHNE_DATEIEN);
     });
-    g_server.serveStatic("/static/", LittleFS, "/").setCacheControl("max-age=600");
+    g_server.serveStatic("/static/", LittleFS, "/").setCacheControl("max-age=86400");  // JS/CSS tragen ?v=<Prüfsumme>, nach Updates kommt sofort die neue Fassung
 
     g_server.on("/api/zustand", HTTP_GET, [](AsyncWebServerRequest* r) {
         r->send(200, "application/json", zustand_text());
@@ -1232,7 +1232,7 @@ void routen() {
         if (p.length()) {  // mitgeliefert
             const char* typ = p.endsWith(".png") ? "image/png" : p.endsWith(".jpg") ? "image/jpeg" : "image/webp";
             AsyncWebServerResponse* res = r->beginResponse(LittleFS, p, typ);
-            res->addHeader("Cache-Control", "max-age=3600");
+            res->addHeader("Cache-Control", "max-age=86400");
             return r->send(res);
         }
         String k = kurz(name);
@@ -1265,7 +1265,7 @@ void routen() {
                 memcpy(puf, b->daten.data() + index, n);
                 return n;
             });
-            res->addHeader("Cache-Control", "max-age=3600");
+            res->addHeader("Cache-Control", "max-age=86400");
             return r->send(res);
         }
         // Noch nicht da: Antwort offen halten, bis die Waage das Logo geholt hat (höchstens 10 s).

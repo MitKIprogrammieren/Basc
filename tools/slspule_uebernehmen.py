@@ -17,6 +17,7 @@ function leerspuleArt(n) { n = String(n || "").toLowerCase(); return /polymaker|
 FUSS = '''
 window.slSpule = spool;
 window.slSpulenArt = spMarkeArt;
+window.slSpuleDefs = SP_DEFS_ALT + FXDEFS + NEUDEFS;  // für Spulen als Bild (app.js: spuleBild)
 })();
 '''
 

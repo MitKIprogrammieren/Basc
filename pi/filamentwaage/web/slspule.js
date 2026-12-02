@@ -184,4 +184,5 @@ ${matt?"":`<path d="M12.2 11.6c1.3-2.9 3.1-4.7 4.9-5.1" stroke="#fff" stroke-opa
 
 window.slSpule = spool;
 window.slSpulenArt = spMarkeArt;
+window.slSpuleDefs = SP_DEFS_ALT + FXDEFS + NEUDEFS;  // für Spulen als Bild (app.js: spuleBild)
 })();
