@@ -469,3 +469,13 @@ html.hochformat, html.hochformat body { height: auto; min-height: 100%; overflow
 /* Spule als Bild (spuleBild) */
 .slb { display: inline-flex; flex: none; }
 .slb img { width: 100%; height: 100%; display: block; }
+
+/* Inventur, Notizen auf der Karte */
+.inv-knopf { height: 44px; padding: 0 14px; flex: 0 0 auto; }
+.kx-notiz { border-color: rgba(120, 170, 255, .55); color: #9cc3ff; }
+.leer-zeile[disabled] { opacity: .45; }
+.kx-inv { display: flex; gap: 8px; margin-top: 4px; }
+.kx-inv .kx-knopf { flex: 1; }
+.kx-inv .kx-knopf { min-width: 0; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; }
+#chip-leer.auto { border-style: dashed; }
+.kx-mehr { font-style: normal; opacity: .75; margin-right: 2px; }

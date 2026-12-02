@@ -311,14 +311,20 @@ function wiegen() {
   S.spuleWarDa = da;
   let sorte = findeNfc(tag);
   if (!sorte && S.auswahlUid) sorte = findeUid(S.auswahlUid);
-  const gewaehlt = spuleGewaehlt(tag);
+  let tagOk = tag;
+  if (S.inv) {  // Inventur: es zählt die Sorte, die gerade dran ist; ein fremder Chip wird nicht mitgespeichert
+    const soll = findeUid(S.inv.liste[S.inv.i]);
+    if (soll) { if (!sorte || sorte.uid !== soll.uid) tagOk = ""; sorte = soll; }
+  }
+  const gewaehlt = spuleGewaehlt(tag) || spuleAuto(sorte);
   const leer = gewaehlt ? gewaehlt.g : leerFuer(sorte, bambu, z);
-  S.leerAuto = leerFuer(sorte, bambu, z);
+  S.leerAutoSpule = spuleAuto(sorte);
+  S.leerAuto = S.leerAutoSpule ? S.leerAutoSpule.g : leerFuer(sorte, bambu, z);
   const brutto = Math.round(z.brutto_g);
   const netto = Math.max(0, brutto - leer);
   const soll = sorte ? sorte.gewicht : (bambu && bambu.gewicht) || 1000;
   const proz = da ? Math.min(100, Math.floor((netto * 100) / Math.max(1, soll))) : 0;
-  S.aktiv = { sorte, tag, netto, da, bambu };
+  S.aktiv = { sorte, tag: tagOk, netto, da, bambu };
 
   const farbe = proz < 15 && da ? "var(--rot)" : "var(--gruen)";
   ringZeichnen(proz, farbe);
@@ -345,6 +351,8 @@ function wiegen() {
   $("chip-brutto").textContent = `Brutto ${gramm(brutto)}`;
   $("chip-leer").textContent = gewaehlt ? `${spuleKurz(gewaehlt.name)} ${gramm(leer)} ▾` : `Leerspule ${gramm(leer)} ▾`;
   $("chip-leer").classList.toggle("g", !!gewaehlt);
+  $("chip-leer").classList.toggle("auto", !!(gewaehlt && gewaehlt.auto));
+  $("chip-leer").title = gewaehlt && gewaehlt.auto ? "Automatisch nach Hersteller gewählt – antippen zum Ändern" : "";
 
   const schluessel = [sorte ? sorte.uid + JSON.stringify(sorte) : "", tag, da, bambu ? JSON.stringify(bambu) : ""].join("|");
   if (schluessel === S.karteSchluessel) return;
@@ -366,8 +374,9 @@ function wiegen() {
     if (ams) c.push([`${ams.drucker.name} · ${ams.ams.kurz}${ams.slot.slot}${ams.slot.rest >= 0 ? ` · ${ams.slot.rest} %` : ""}`, "ams"]);
     karteChips(c);
     S.haupt = da ? "speichern" : "nichts";
-    haupt.textContent = "✓  Rest speichern";
-    $("btn-wahl").textContent = "Andere Sorte";
+    haupt.textContent = S.inv ? "✓  Speichern & weiter" : "✓  Rest speichern";
+    $("btn-wahl").textContent = S.inv ? "Nicht da" : "Andere Sorte";
+    if (S.inv) $("k-titel").textContent = `Inventur · ${S.inv.i + 1} von ${S.inv.liste.length}${S.inv.titel ? " · " + S.inv.titel : ""}`;
   } else if (tag && bambu) {
     // Bambu-Lab-Spule, die noch keiner Sorte zugeordnet ist: Inhalt vom Tag zeigen und passende Sorte vorschlagen
     $("k-titel").textContent = `Bambu-Tag · NFC ${leser}`;
@@ -453,8 +462,9 @@ function rollenDialog(sorte, netto, opts) {
 $("btn-haupt").onclick = () => {
   if (S.haupt === "speichern" && S.aktiv.sorte) {
     const opts = rollenAuswahl(S.aktiv.sorte, S.aktiv.netto, S.aktiv.tag);
-    if (opts) return rollenDialog(S.aktiv.sorte, S.aktiv.netto, opts);
+    if (opts) { if (S.inv) S.inv.warten = true; return rollenDialog(S.aktiv.sorte, S.aktiv.netto, opts); }
     post("/api/rest", { sorte: S.aktiv.sorte.uid, netto: S.aktiv.netto, tag: S.aktiv.tag });
+    if (S.inv) inventurWeiter("ok");
   } else if (S.haupt === "zuordnen" && S.vorschlag) {
     S.auswahlUid = S.vorschlag.uid;
     post("/api/zuordnen", { sorte: S.vorschlag.uid, tag: S.aktiv.tag });
@@ -467,7 +477,7 @@ $("btn-haupt").onclick = () => {
   }
 };
 $("btn-tara").onclick = () => post("/api/tara");
-$("btn-wahl").onclick = auswahlStarten;
+$("btn-wahl").onclick = () => (S.inv ? inventurWeiter("fehlt") : auswahlStarten());
 $("btn-etikett").onclick = () => {
   const a = S.aktiv;
   const rest = a.da && S.z && S.z.stabil ? a.netto : 0;
@@ -1532,6 +1542,15 @@ function spuleKurz(n) {
 // Rolle mit Chip: die zu diesem Chip gemerkte Spule; ohne Chip: die per Hand gewählte
 function spuleName(tag) { return tag ? (S.leerspulenTag || {})[String(tag).toUpperCase()] || "" : S.spuleWahl; }
 function spuleGewaehlt(tag) { const n = spuleName(tag); return n ? leerspulen().find((x) => x.name === n) || null : null; }
+// Ohne eigene Wahl: Leerspule passend zum Hersteller (z. B. Polymaker → „Polymaker Pappspule“). Nicht bei Refills
+// (die stecken auf irgendeiner Mehrwegspule), nicht bei Bambu (eigene Werte) und nicht, wenn die Sorte ein Leergewicht hat.
+const _nk = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+function spuleAuto(sorte) {
+  if (!sorte || sorte.leer_g > 0 || sorte.ausfuehrung === "refill" || /bambu/i.test(sorte.hersteller || "")) return null;
+  const h = _nk(sorte.hersteller);
+  const x = h ? leerspulen().find((l) => _nk(l.name).startsWith(h)) : null;
+  return x ? Object.assign({ auto: true }, x) : null;
+}
 function leerDialog(modus) {
   S.leerModus = modus || "liste";
   const z = S.z || {};
@@ -1550,7 +1569,7 @@ function leerDialog(modus) {
     const zeile = (wert, text, g, an) => `<button class="leer-zeile${an ? " an" : ""}" data-lw="w" data-n="${esc(wert)}"><span class="ellipse">${an ? "✓ " : ""}${text}</span><b>${gramm(g)}</b></button>`;
     $("leer-box").innerHTML = `<span class="name20">Welche leere Spule?</span>
       ${tag ? '<span class="sub14">Wird zu diesem NFC-Chip gemerkt – beim nächsten Auflegen automatisch.</span>' : ""}
-      <div class="leer-liste">${zeile("", 'Automatisch <span class="sub14">(Sorte / Hersteller)</span>', auto, !wahl)}
+      <div class="leer-liste">${zeile("", `Automatisch <span class="sub14">(${S.leerAutoSpule ? esc(S.leerAutoSpule.name) : "Sorte / Hersteller"})</span>`, auto, !wahl)}
         ${leerspulen().map((x) => zeile(x.name, esc(x.name), x.g, wahl === x.name)).join("")}</div>
       <div class="reihe gap10"><button class="knopf rahmen h50 wachsen" data-lw="neu">+ Leere Spule wiegen</button><button class="knopf primaer h50 wachsen" data-lw="zu">Fertig</button></div>`;
   }
@@ -1564,12 +1583,16 @@ $("leer-dlg").onclick = async (e) => {
   if (rw && S.rollenWahl) {  // Rolle ohne Chip gewählt
     const r = S.rollenWahl; S.rollenWahl = null;
     post("/api/rest", { sorte: r.sorte, netto: r.netto, tag: r.tag, ziel: Number(rw.dataset.rw) });
-    return leerZu();
+    leerZu();
+    if (S.inv && S.inv.warten) { S.inv.warten = false; inventurWeiter("ok"); }
+    return;
   }
   const b = e.target.closest("[data-lw]");
   if (!b) return;
   const w = b.dataset.lw;
-  if (w === "zu") return leerZu();
+  if (w === "zu") { if (S.inv) S.inv.warten = false; return leerZu(); }
+  if (w === "inv") return inventurStarten(b.dataset.art);
+  if (w === "inv-ende") { S.inv = null; S.karteSchluessel = ""; leerZu(); return zeige("lager"); }
   if (w === "liste") { tastatur(false); return leerDialog("liste"); }
   if (w === "w") {
     const tag = S.aktiv && S.aktiv.tag;
@@ -2153,15 +2176,18 @@ function karteExtra(sorte, netto, da, z) {
       h += `<div class="kx-zeile" title="${gw.g > 0 ? `Damals ${gramm(gw.g)}` : ""}">Gewogen ${esc(vorZeit(gw.t))}${
         diff >= 5 ? ` · <b>seitdem −${gramm(diff)}</b>` : gw.g > 0 ? ` · ${gramm(gw.g)}` : ""}</div>`;
     }
-    if (sorte.pruefen) {
-      h += `<div class="kx-pruef" title="${esc(sorte.pruefen)}"><span>Bitte prüfen</span>
-        <button class="knopf rahmen kx-knopf" data-kx="geprueft">✓ Geprüft</button></div>`;
-    }
+    // Platz ist knapp: nur den wichtigsten Hinweis zeigen, nach „Erledigt“ rückt der nächste nach
+    const hinweise = notizenFuer(sorte.uid).map((n) => `<div class="kx-pruef kx-notiz" title="${esc(n.text)}"><span>Notiz: ${esc(n.text)}</span>
+        <button class="knopf rahmen kx-knopf" data-kx="notiz" data-id="${esc(n.id)}">✓ Erledigt</button></div>`);
+    if (sorte.pruefen) hinweise.push(`<div class="kx-pruef" title="${esc(sorte.pruefen)}"><span>Bitte prüfen</span>
+        <button class="knopf rahmen kx-knopf" data-kx="geprueft">✓ Geprüft</button></div>`);
+    if (hinweise.length) h += hinweise.length > 1 ? hinweise[0].replace("<span>", `<span><i class="kx-mehr">1/${hinweise.length}</i> `) : hinweise[0];
     if (da && netto < KNAPP_G && istSL()) {
       h += (S.einkaufGesetzt ||= {})[sorte.uid] ? `<div class="kx-zeile"><span class="chip g">Auf der Einkaufsliste ✓</span></div>`
         : `<div class="kx-knapp"><span>Fast leer</span><button class="knopf rahmen kx-knopf" data-kx="einkauf">+ Einkaufsliste</button></div>`;
     }
   }
+  if (S.inv) h += `<div class="kx-inv"><button class="knopf rahmen kx-knopf" data-kx="inv-skip">Überspringen</button><button class="knopf rahmen kx-knopf" data-kx="inv-ende">Inventur beenden</button></div>`;
   if (box.dataset.h !== h) { box.dataset.h = h; box.innerHTML = h; }
 }
 document.addEventListener("click", (e) => {
@@ -2171,9 +2197,111 @@ document.addEventListener("click", (e) => {
   if (b.dataset.kx === "geprueft") {
     post("/api/feld", { sorte: s.uid, feld: "pruefen", wert: "" });
     s.pruefen = "";
+  } else if (b.dataset.kx === "inv-skip") {
+    return inventurWeiter("uebersprungen");
+  } else if (b.dataset.kx === "inv-ende") {
+    return inventurFertig();
+  } else if (b.dataset.kx === "notiz") {
+    notizErledigt(b.dataset.id);
   } else if (b.dataset.kx === "einkauf") {
     post("/api/einkauf", { sorte: s.uid, an: true });
     (S.einkaufGesetzt ||= {})[s.uid] = true;
   }
   if (S.z) karteExtra(s, S.aktiv.netto, S.aktiv.da, S.z);
 });
+
+// ------------------------------------------------------------ Notizen aus SchichtLohn (direkt vom SL-Server)
+const slBasis = () => String(((S.e || {}).ha || {}).url || "").replace(/\/+$/, "");
+S.notizen = S.notizen || [];
+async function notizenHolen() {
+  if (!istSL() || !slBasis()) return;
+  try {
+    const r = await fetch(slBasis() + "/api/daten/notizen", { cache: "no-store" });
+    if (!r.ok) return;
+    const d = ((await r.json()) || {}).wert || {};
+    S.notizen = Array.isArray(d.liste) ? d.liste : [];
+    S.karteSchluessel = "";
+  } catch (e) { /* SL nicht erreichbar: ohne Notizen weiter */ }
+}
+const notizenFuer = (uid) => (S.notizen || []).filter((n) => n.sorte === uid && !n.erledigt);
+async function notizenAendern(f) {  // frisch lesen, ändern, zurückschreiben – so geht nichts verloren, was SL gerade geändert hat
+  const r = await fetch(slBasis() + "/api/daten/notizen", { cache: "no-store" });
+  const d = r.ok ? ((await r.json()) || {}).wert || {} : {};
+  d.v = d.v || 1; d.liste = Array.isArray(d.liste) ? d.liste : [];
+  f(d.liste);
+  const w = await fetch(slBasis() + "/api/daten/notizen", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ wert: d, quelle: "waage" }) });
+  if (!w.ok) throw new Error("HTTP " + w.status);
+  S.notizen = d.liste;
+}
+async function notizErledigt(id) {
+  try {
+    await notizenAendern((l) => { const n = l.find((x) => x.id === id); if (n) { n.erledigt = true; n.erledigt_zeit = Date.now(); } });
+    meldung("Notiz erledigt");
+  } catch (e) { meldung("Notiz nicht gespeichert – SchichtLohn nicht erreichbar", true); }
+  if (S.z && S.aktiv) karteExtra(S.aktiv.sorte, S.aktiv.netto, S.aktiv.da, S.z);
+}
+setTimeout(notizenHolen, 1500);
+setInterval(() => { if (!document.hidden) notizenHolen(); }, 60000);
+
+// ------------------------------------------------------------ Inventur: Rolle für Rolle durchwiegen
+const INV_ALT_TAGE = 90;
+const invZuletzt = (s) => (s.gewogen && s.gewogen.t > 0 ? s.gewogen.t : 0);
+function inventurSorten(art) {
+  const q = $("suche").value.trim();
+  const mitRollen = S.sorten.filter((s) => (s.spulen || 0) > 0);
+  const l = art === "alt"
+    ? mitRollen.filter((s) => Date.now() / 1000 - invZuletzt(s) > INV_ALT_TAGE * 86400)
+    : mitRollen.filter((s) => passtMaterial(s) && (!q || suchTreffer(s, q) !== null));
+  return l.sort((a, b) => (a.hersteller || "").localeCompare(b.hersteller || "", "de") || kurzname(a).localeCompare(kurzname(b), "de"));
+}
+function inventurDialog() {
+  const ansicht = inventurSorten("ansicht"), alt = inventurSorten("alt");
+  const q = $("suche").value.trim();
+  $("leer-dlg").classList.remove("oben");
+  $("leer-box").innerHTML = `<span class="name20">Inventur</span>
+    <span class="sub14">Die Waage führt dich Sorte für Sorte durch: auflegen, „Speichern & weiter“ – oder „Nicht da“.</span>
+    <div class="leer-liste">
+      <button class="leer-zeile" data-lw="inv" data-art="ansicht"${ansicht.length ? "" : " disabled"}><span class="ellipse">${q ? `Suche „${esc(q)}“` : "Alle Sorten im Lager"}${S.lager && S.lager.material ? " · gefiltert" : ""}</span><b>${ansicht.length}</b></button>
+      <button class="leer-zeile" data-lw="inv" data-art="alt"${alt.length ? "" : " disabled"}><span class="ellipse">Seit über 3 Monaten nicht gewogen</span><b class="orange-t">${alt.length}</b></button>
+    </div>
+    <div class="reihe gap10"><button class="knopf rahmen h50 wachsen" data-lw="zu">Abbrechen</button></div>`;
+  $("leer-dlg").classList.remove("versteckt");
+}
+function inventurStarten(art) {
+  const l = inventurSorten(art);
+  if (!l.length) return;
+  const q = $("suche").value.trim();
+  S.inv = { liste: l.map((s) => s.uid), i: 0, erg: {}, titel: art === "alt" ? "lange nicht gewogen" : q };
+  S.karteSchluessel = "";
+  leerZu();
+  zeige("wiegen");
+}
+async function inventurWeiter(status) {
+  if (!S.inv) return;
+  const uid = S.inv.liste[S.inv.i];
+  S.inv.erg[uid] = status;
+  if (status === "fehlt") {  // als Notiz in SchichtLohn merken, damit es nicht verloren geht
+    const s = findeUid(uid);
+    const text = `Inventur ${new Date().toLocaleDateString("de-DE")}: nicht gefunden`;
+    if (istSL()) notizenAendern((l) => l.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, sorte: uid, zeit: Date.now(), erledigt: false }))
+      .catch(() => { if (S.inv) S.inv.notizFehler = true; meldung("Notiz nicht gespeichert – SchichtLohn nicht erreichbar", true); });
+    meldung(`${s ? kurzname(s) : "Sorte"}: nicht da`);
+  }
+  S.inv.i++;
+  S.auswahlUid = ""; S.spuleWahl = "";
+  S.karteSchluessel = "";
+  if (S.inv.i >= S.inv.liste.length) return inventurFertig();
+  wiegen();
+}
+function inventurFertig() {
+  const e = S.inv.erg, alle = Object.keys(e);
+  const ok = alle.filter((u) => e[u] === "ok"), fehlt = alle.filter((u) => e[u] === "fehlt"), ueber = alle.filter((u) => e[u] === "uebersprungen").length;
+  const offen = S.inv.liste.length - alle.length, gemerkt = fehlt.length && istSL() && !S.inv.notizFehler;
+  $("leer-dlg").classList.remove("oben");
+  $("leer-box").innerHTML = `<span class="name20">Inventur fertig</span>
+    <span class="sub14">${ok.length} gewogen · ${fehlt.length} nicht da${ueber ? ` · ${ueber} übersprungen` : ""}${offen ? ` · ${offen} nicht mehr drangekommen` : ""}${gemerkt ? " – „nicht da“ steht als Notiz in SchichtLohn" : ""}</span>
+    ${fehlt.length ? `<div class="leer-liste">${fehlt.map((u) => { const s = findeUid(u); return `<div class="leer-zeile"><span class="ellipse">${esc(s ? kurzname(s) : u)}</span><b class="orange-t">nicht da</b></div>`; }).join("")}</div>` : ""}
+    <div class="reihe gap10"><button class="knopf primaer h50 wachsen" data-lw="inv-ende">Fertig</button></div>`;
+  $("leer-dlg").classList.remove("versteckt");
+}
+$("btn-inventur").onclick = inventurDialog;
