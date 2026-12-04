@@ -2120,6 +2120,8 @@ async function lagerLaden() {
   S.sorten = d.sorten;
   if (Array.isArray(d.leerspulen)) S.leerspulen = d.leerspulen;
   if (d.leerspulen_tag && typeof d.leerspulen_tag === "object") S.leerspulenTag = d.leerspulen_tag;
+  // helle Bambu-Spule (weiß/transparent) wie in den SchichtLohn-Einstellungen
+  window.SL_SPULE_CFG.spuleBambu = typeof d.spule_bambu === "string" && /^[a-z_]{3,20}$/.test(d.spule_bambu) ? d.spule_bambu : undefined;
   S.lagerVersion = d.version;
   S.karteSchluessel = "";
   etLaden();

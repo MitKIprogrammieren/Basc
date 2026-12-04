@@ -106,6 +106,7 @@ class Anwendung:
         self.lager_version = 0
         self.leerspulen: list[dict] = []  # Auswahl beim Wiegen, kommt vom SchichtLohn-Server
         self.leerspulen_tag: dict = {}    # gemerkte Leerspule je NFC-Chip {UID: Name}
+        self.spule_bambu = ""             # helle Bambu-Spule wie in SchichtLohn eingestellt (bambu_weiss/bambu_klar)
         self.ha_ok = False
         self.meldungen = deque(maxlen=20)
         self.meldung_id = 0
@@ -142,9 +143,10 @@ class Anwendung:
             liste, je = self.ha.leerspulen()
         except HaFehler:
             liste, je = None, None  # Home Assistant statt SchichtLohn: die Oberfläche nimmt ihre Standardliste
-        if liste is not None and (liste != self.leerspulen or je != self.leerspulen_tag):
+        sb = getattr(self.ha, "spule_bambu", "") if liste is not None else self.spule_bambu
+        if liste is not None and (liste != self.leerspulen or je != self.leerspulen_tag or sb != self.spule_bambu):
             with self.lock:
-                self.leerspulen, self.leerspulen_tag = liste, je
+                self.leerspulen, self.leerspulen_tag, self.spule_bambu = liste, je, sb
                 self.lager_version += 1
 
     def _aendern(self, sorte_uid, funktion):
@@ -339,7 +341,7 @@ class Anwendung:
     def lager(self):
         with self.lock:
             return {"version": self.lager_version, "sorten": [s.als_dict() for s in self.sorten], "leerspulen": list(self.leerspulen),
-                    "leerspulen_tag": dict(self.leerspulen_tag)}
+                    "leerspulen_tag": dict(self.leerspulen_tag), "spule_bambu": self.spule_bambu}
 
 
 _IP = {"t": 0, "ip": ""}

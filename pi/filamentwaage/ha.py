@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import ssl
 import urllib.error
 import urllib.request
@@ -16,6 +17,7 @@ class HaFehler(Exception):
 class HaClient:
     def __init__(self, url, token, todo, zertifikat_pruefen=True, timeout=10):
         self.url = url.rstrip("/")
+        self.spule_bambu = ""  # Spulenart für helle Bambu-Spulen aus den SchichtLohn-Einstellungen
         self.token = token
         self.todo = todo
         self.timeout = timeout
@@ -63,6 +65,8 @@ class HaClient:
         if not isinstance(liste, list):
             raise HaFehler("Leerspulen-Liste nicht lesbar")
         je = antwort.get("je_tag") if isinstance(antwort.get("je_tag"), dict) else {}
+        sb = antwort.get("spule_bambu")
+        self.spule_bambu = sb if isinstance(sb, str) and re.fullmatch(r"[a-z_]{0,20}", sb) else ""
         return ([{"name": str(x.get("name", ""))[:40], "g": int(x.get("g") or 0)} for x in liste
                  if isinstance(x, dict) and x.get("name") and 0 < int(x.get("g") or 0) < 1500],
                 {str(k).upper(): str(v) for k, v in je.items() if k and v})

@@ -63,6 +63,7 @@ bool g_ha_ok = false;
 bool g_fs_ok = false;
 std::string g_leerspulen = "[]";  // Leerspulen zur Auswahl beim Wiegen (vom SchichtLohn-Server, JSON-Liste)
 std::string g_leerspulen_tag = "{}";  // gemerkte Leerspule je NFC-Chip ({"UID": "Name"})
+std::string g_spule_bambu;  // Spulenart für helle Bambu-Spulen aus den SchichtLohn-Einstellungen (z. B. "bambu_klar")
 
 struct Meldung {
     String text;
@@ -229,11 +230,11 @@ void ams_nach_cache() {
 }
 
 std::shared_ptr<const std::string> lager_als_json(const Lager& lager, int version, const std::string& leerspulen,
-                                                  const std::string& je_tag) {
+                                                  const std::string& je_tag, const std::string& spule_bambu) {
     auto s = std::make_shared<std::string>();
-    s->reserve(lager.sorten.size() * 700 + leerspulen.size() + je_tag.size() + 128);
+    s->reserve(lager.sorten.size() * 700 + leerspulen.size() + je_tag.size() + 160);
     *s += "{\"version\":" + std::to_string(version) + ",\"leerspulen\":" + leerspulen + ",\"leerspulen_tag\":" + je_tag +
-          ",\"sorten\":[";
+          ",\"spule_bambu\":\"" + spule_bambu + "\",\"sorten\":[";
     bool erstes = true;
     for (const Filament& f : lager.sorten) {  // Sorte für Sorte, damit nie das ganze Lager als JsonDocument im Speicher liegt
         JsonDocument d;
@@ -263,6 +264,17 @@ std::string je_tag_aus_antwort(const std::string& antwort, const std::string& bi
     return s;
 }
 
+// {"spule_bambu":"bambu_klar"} → Spulenart, nur Kleinbuchstaben und _ (landet ungeprüft im JSON); sonst die bisherige
+std::string spule_bambu_aus_antwort(const std::string& antwort, const std::string& bisher) {
+    JsonDocument d;
+    if (deserializeJson(d, antwort) || !d["spule_bambu"].is<const char*>()) return bisher;
+    std::string v = d["spule_bambu"].as<const char*>();
+    if (v.size() > 20) return bisher;
+    for (char c : v)
+        if (!((c >= 'a' && c <= 'z') || c == '_')) return bisher;
+    return v;
+}
+
 // {"leerspulen":[{"name":…,"g":…}]} → geprüfte JSON-Liste; bei Unsinn bleibt die bisherige
 std::string leerspulen_aus_antwort(const std::string& antwort, const std::string& bisher) {
     JsonDocument d;
@@ -288,22 +300,25 @@ bool laden(std::string& fehler) {
     Lager neu;
     if (!ha.lager_laden(neu, fehler)) return false;
     int version;
-    std::string leer, je_tag;
+    std::string leer, je_tag, sb;
     {
         std::lock_guard<std::mutex> l(g_mx);
         version = g_lager_version + 1;
         leer = g_leerspulen;
         je_tag = g_leerspulen_tag;
+        sb = g_spule_bambu;
     }
     {  // Leerspulen-Liste: nur der SchichtLohn-Server kennt sie, Home Assistant antwortet mit 404 → alte Liste bleibt
         std::string antwort, egal;
         if (ha.anfrage("/api/leerspulen", "{}", antwort, egal)) {
             leer = leerspulen_aus_antwort(antwort, leer);
             je_tag = je_tag_aus_antwort(antwort, je_tag);
+            sb = spule_bambu_aus_antwort(antwort, sb);
         }
     }
-    auto json = lager_als_json(neu, version, leer, je_tag);
+    auto json = lager_als_json(neu, version, leer, je_tag, sb);
     std::lock_guard<std::mutex> l(g_mx);
+    g_spule_bambu = sb;
     g_leerspulen = leer;
     g_leerspulen_tag = je_tag;
     g_lager = std::move(neu);
