@@ -3,7 +3,7 @@
 (() => {
 const S = { get cfg() { return window.SL_SPULE_CFG || {}; } };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-function leerspuleArt(n) { n = String(n || "").toLowerCase(); return /polymaker|panchroma|pappe/.test(n) ? "pappe" : /bambu/.test(n) ? "klar" : /marswork/.test(n) ? "marswork" : /sunlu/.test(n) ? "lochplatte" : /tinmorry/.test(n) ? "schlitz" : /filaxix/.test(n) ? "zweifarbig" : ""; }
+function leerspuleArt(n) { n = String(n || "").toLowerCase(); return /polymaker|panchroma|pappe/.test(n) ? "pappe" : /bambu/.test(n) ? (/ht|grau|dunkel/.test(n) ? "bambu_dunkel" : ((S.cfg || {}).spuleBambu || "bambu_weiss")) : /marswork/.test(n) ? "marswork" : /sunlu/.test(n) ? "lochplatte" : /tinmorry/.test(n) ? "schlitz" : /filaxix/.test(n) ? "zweifarbig" : ""; }
 const FXDEFS=`<linearGradient id="lgFxSilk" x1="0" y1="0" x2="1" y2="1"><stop offset=".22" stop-color="#fff" stop-opacity="0"/><stop offset=".42" stop-color="#fff" stop-opacity=".62"/><stop offset=".5" stop-color="#fff" stop-opacity=".18"/><stop offset=".6" stop-color="#fff" stop-opacity=".45"/><stop offset=".78" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <linearGradient id="lgFxMetal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".3" stop-color="#000" stop-opacity=".12"/><stop offset=".5" stop-color="#fff" stop-opacity=".35"/><stop offset=".75" stop-color="#000" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity=".25"/></linearGradient>
 <pattern id="lgFxCf" width="2.8" height="2.8" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path d="M.1 .5h1.1M1.3 1.75h.8" stroke="#000" stroke-opacity=".26" stroke-width=".3"/><path d="M.6 1.15h.6" stroke="#fff" stroke-opacity=".1" stroke-width=".25"/></pattern>
@@ -18,7 +18,7 @@ const FXDEFS=`<linearGradient id="lgFxSilk" x1="0" y1="0" x2="1" y2="1"><stop of
 const NEUDEFS=`<linearGradient id="lgNSh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset=".65" stop-color="#000" stop-opacity=".15"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>
 <linearGradient id="lgNShV" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset=".3" stop-color="#fff" stop-opacity=".25"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>
 <linearGradient id="lgNFlG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
-<pattern id="lgNPerf" width="1.5" height="1.3" patternUnits="userSpaceOnUse"><circle cx=".75" cy=".65" r=".33" fill="#000" fill-opacity=".75"/><circle cx="0" cy="0" r=".33" fill="#000" fill-opacity=".75"/><circle cx="1.5" cy="0" r=".33" fill="#000" fill-opacity=".75"/><circle cx="0" cy="1.3" r=".33" fill="#000" fill-opacity=".75"/><circle cx="1.5" cy="1.3" r=".33" fill="#000" fill-opacity=".75"/></pattern>
+<pattern id="lgBbPerfH" width="1.25" height="1.25" patternUnits="userSpaceOnUse"><circle cx=".62" cy=".62" r=".27" fill="#5a6470" fill-opacity=".55"/></pattern><pattern id="lgBbPerfD" width="1.25" height="1.25" patternUnits="userSpaceOnUse"><circle cx=".62" cy=".62" r=".28" fill="#000" fill-opacity=".75"/></pattern><pattern id="lgNPerf" width="1.5" height="1.3" patternUnits="userSpaceOnUse"><circle cx=".75" cy=".65" r=".33" fill="#000" fill-opacity=".75"/><circle cx="0" cy="0" r=".33" fill="#000" fill-opacity=".75"/><circle cx="1.5" cy="0" r=".33" fill="#000" fill-opacity=".75"/><circle cx="0" cy="1.3" r=".33" fill="#000" fill-opacity=".75"/><circle cx="1.5" cy="1.3" r=".33" fill="#000" fill-opacity=".75"/></pattern>
 <pattern id="lgNKarton" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1.2" r=".18" fill="#5a3d1c" fill-opacity=".25"/><circle cx="3.1" cy="2.7" r=".14" fill="#5a3d1c" fill-opacity=".2"/><circle cx="2.2" cy=".4" r=".1" fill="#fff" fill-opacity=".25"/></pattern>
 <clipPath id="lgNHalb" clipPathUnits="userSpaceOnUse"><rect x="-40" y="-40" width="80" height="40"/></clipPath>
 <linearGradient id="lgNFace" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
@@ -32,9 +32,11 @@ function spoolInfo(e){if(!e||typeof e!=="object")return {pct:1,art:"dunkel",gewi
   const refill=(e.raw&&e.raw.ausfuehrung==="refill")||(e.refills>0&&e.refills>=sp);
   /* Leerspule gilt nur für die angebrochene Rolle: volle Refills bleiben Refill (e._spuleZeigen = Vorschau im Bearbeiten-Fenster) */
   const ls=e.raw&&e.raw.leer_spule;let lsArt="";if(ls&&(r.length||e._spuleZeigen)&&typeof leerspuleArt==="function"){try{lsArt=leerspuleArt(ls)}catch(x){}}
-  const art=lsArt||(refill?"refill":spMarkeArt(e.hersteller));
-  return {pct,art,gewicht:gw,aktiv:!!e.uid&&spoolAktiv().has(e.uid)}}
-const SP_TYPEN=[["klar","Klar"],["milchig","Bambu Spule"],["rippen","FD3D"],["dunkel","JAYO"],["lochplatte","Sunlu/JAYO"],["schlitz","TINMORRY"],["zweifarbig","FILAXIX"],["pappe","Polymaker"],["marswork","Marswork"],["geeetech","Geeetech"]];
+  const art=e._refillBild?"refill":(lsArt||(spBambuHeiss(e)?"bambu_dunkel":spMarkeArt(e.hersteller)));void refill; /* Refills kommen bei ihm immer auf eine Spule – darum immer die Spule zeichnen, Refill zeigt ein Abzeichen */
+  const etikett=[e.material,...(e.besonderheiten||[]).filter(b=>!/^(cf|gf)$/i.test(b))].filter(Boolean).join(" ").trim()+((e.besonderheiten||[]).some(b=>/^(cf|gf)$/i.test(b))&&!/-(cf|gf)$/i.test(e.material||"")?"-"+(e.besonderheiten||[]).find(b=>/^(cf|gf)$/i.test(b)).toUpperCase():"");
+  const temp=e.duese_min!=null&&e.duese_max!=null?e.duese_min+"-"+e.duese_max+"°C":"";
+  return {pct,art,gewicht:gw,aktiv:!!e.uid&&spoolAktiv().has(e.uid),etikett,temp}}
+const SP_TYPEN=[["bambu_klar","Bambu Lab transparent"],["bambu_weiss","Bambu Lab weiß"],["bambu_dunkel","Bambu Lab dunkel (HT)"],["klar","Klar"],["milchig","Bambu Spule (alt)"],["rippen","FD3D"],["dunkel","JAYO"],["lochplatte","Sunlu/JAYO"],["schlitz","TINMORRY"],["zweifarbig","FILAXIX"],["pappe","Polymaker"],["marswork","Marswork"],["geeetech","Geeetech"]];
 const SP_FARBE={dunkel:{fl:"url(#lgNFl)",flp:[44,48,54],st:"#aab2bd",stp:[139,147,158],lo:"#000",bk:'fill="#202328" stroke="#6f7782"',bkp:[32,35,40],nb:"#3d424a",nbp:[75,80,88],nr:"#8b939e",in:"#101215",bar:"#454a52"},
   pappe:{fl:"#c49a6c",flp:[196,154,108],st:"#a57a4c",stp:[150,112,72],lo:"#5a3d1c",bk:'fill="#b08758" stroke="#a57a4c"',bkp:[176,135,88],nb:"#c49a6c",nbp:[196,154,108],nr:"#a57a4c",in:"#2a1d10",bar:"#9c7244",karton:1},
   lochplatte:{fl:"#202226",flp:[32,34,38],st:"#5d636c",stp:[93,99,108],lo:"#000",bk:'fill="#18191c" stroke="#4b5058"',bkp:[24,25,28],nb:"#202226",nbp:[32,34,38],nr:"#5d636c",in:"#0b0c0e",bar:"#2a2d32",perf:1,glanz:1},
@@ -58,8 +60,11 @@ function spLoecher(art,d){const pt=(r,t)=>`${(r*Math.cos(t)).toFixed(2)} ${(r*Ma
   if(art==="pappe")return [...Array(8)].map((_,i)=>krs(16*d,(i*45+22.5)*D,.55*d)).join("")+krs(7.9*d,95*D,.6*d)+sek(12.6*d,10.9*d,205*D,6*D);
   return [0,1,2,3].map(i=>sek(15.1*d,7.6*d,(45+i*90)*D,31*D)).join("")}
 function spMarkeArt(h){const cfg=S.cfg||{},m=String(h||"").trim().toLowerCase(),z=cfg.spuleMarken||{};
-  if(m&&z[m]&&SP_TYPEN.some(t=>t[0]===z[m]))return z[m];if(/bambu/.test(m))return cfg.spuleBambu||"klar";
+  if(m&&z[m]&&SP_TYPEN.some(t=>t[0]===z[m]))return z[m];if(/bambu/.test(m))return cfg.spuleBambu||"bambu_weiss";
   const std=[[/sunlu/,"lochplatte"],[/tinmorry/,"schlitz"],[/polymaker|panchroma/,"pappe"],[/filaxix/,"zweifarbig"],[/fd3d|fd 3d|extrudr/,"rippen"],[/geeetech/,"geeetech"]].find(x=>x[0].test(m));return std?std[1]:(cfg.spuleFremd||"dunkel")}
+/* Bambu Lab: die dunkle Spule gibt es nur für Filament, das heißer getrocknet werden darf (über 65 °C, also nicht PLA/PETG) – sonst die Bambu-Spule aus den Einstellungen */
+function spBambuHeiss(e){const m=String(e&&e.hersteller||"").trim().toLowerCase();if(!/bambu/.test(m))return false;if(((S.cfg||{}).spuleMarken||{})[m])return false;
+  const t=Number(e.trocknen_c);if(t>0)return t>65;return /^(abs|asa|pc|pa\d*|paht|ppa|pps|pet)(\b|-|$)/i.test(String(e.material||"").trim())}
 window.SP_TYPEN=SP_TYPEN;window.spMarkeArt=spMarkeArt;
 function spMasse(g){g=Math.min(g>0?g:1000,20000);return {d:g<=1000?.45+.55*Math.sqrt(g/1000):1+.15*Math.log10(g/1000),w:g<1000?.75+.25*Math.sqrt(g/1000):1+Math.pow(g/1000-1,.6)*.35}}
 let SPV_N=0;
@@ -114,6 +119,28 @@ function spoolNeu(c,cls,f,inf){spDefs();const K=.54,k=.5,{pct,art,aktiv}=inf,{d,
   if(art==="refill"){const Hc=7*d;R=16*d;F=pct>0?Hc+.8*d+(16*d-Hc-.8*d)*pct:Hc;D=13*w;HUB=Hc;
     vorne=`${pct>0?face(F,Hc):""}<g class="lgrot"><circle r="${n2(Hc)}" fill="#c99a62" stroke="#7a5428" stroke-width=".7"/><circle r="${n2(Hc-1.3*d)}" fill="#3a2a17"/><circle cy="${n2(-(Hc-.65*d))}" r=".45" fill="#7a5428"/></g>${pct>0?glanzKreis(F):""}`;
     rueck=pct>0?band(0,D,F):`${ell(D,Hc,'fill="#a77a45"')}`;R=pct>0?F:Hc}
+  else if(/^bambu_/.test(art)){/* echte Bambu-Lab-Mehrwegspule: geschlossene Scheibe mit feinem Lochraster, breiter glatter Nabenring, großes Mittelloch */
+    const kl=art==="bambu_klar",dk=art==="bambu_dunkel";R=17.4*d;HUB=6.2*d;F=pct>0?HUB+(15.3*d-HUB)*pct:0;D=9*w;
+    const fl=dk?"#3b3e43":kl?"#e4ebf2":"#e7e9ec",flO=kl?".38":"1",st=dk?"#5c6169":kl?"#b4bfcc":"#c3c8cf",ring=dk?"#44474d":kl?"#eef3f8":"#f1f2f4",ringO=kl?".55":"1";
+    const rr=`M${n2(R-1*d)} 0A${n2(R-1*d)} ${n2(R-1*d)} 0 1 0 ${n2(-(R-1*d))} 0A${n2(R-1*d)} ${n2(R-1*d)} 0 1 0 ${n2(R-1*d)} 0ZM${n2(8.4*d)} 0A${n2(8.4*d)} ${n2(8.4*d)} 0 1 1 ${n2(-8.4*d)} 0A${n2(8.4*d)} ${n2(8.4*d)} 0 1 1 ${n2(8.4*d)} 0Z`;
+    const flansch=`<circle r="${n2(R)}" fill="${fl}" fill-opacity="${flO}"/>${kl?`<circle r="${n2(R)}" fill="url(#lgNFlG)" fill-opacity=".6"/>`:""}<path d="${rr}" fill-rule="evenodd" fill="url(#${dk?"lgBbPerfD":"lgBbPerfH"})"${kl?' fill-opacity=".7"':""}/>
+      <circle r="${n2(8.2*d)}" fill="${ring}" fill-opacity="${ringO}" stroke="#000" stroke-opacity="${dk?".45":".18"}" stroke-width=".45"/>
+      <circle r="${n2(R)}" fill="none" stroke="${st}" stroke-width=".9"/><circle r="${n2(R-1.1)}" fill="none" stroke="#fff" stroke-opacity="${dk?".08":".35"}" stroke-width=".5"/>
+      <text y="${n2(-12.4*d)}" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="${n2(2.1*d)}" letter-spacing="${n2(.1*d)}" fill="${fl}" fill-opacity="${kl?".9":"1"}" stroke="#000" stroke-opacity="${dk?".5":".22"}" stroke-width=".14">Bambu Lab</text>
+      ${(()=>{/* glattes Beschriftungsfeld wie auf der echten Spule: Material, Temperatur, Gewichtsskala, kleines Logo */
+        const t=String(inf.etikett||"").slice(0,12);if(!t)return "";const bw=8.4*d,bh=4.4*d,fs=Math.min(1.75*d,(bw*.7)/(t.length*.6)),tx=dk?"#c9ced5":"#2b2f35",ln=dk?"#8a9099":"#59616b";
+        const x0=-bw/2+.8*d,sk=[["800g",0],["600g",1],["400g",2],["200g",3]].map(([l,k])=>{const x=x0+1.7*d+k*1.45*d;return `<path d="M${n2(x)} ${n2(1.05*d)}v${n2(k%1?0:.9*d)}" stroke="${ln}" stroke-width=".18"/><text x="${n2(x)}" y="${n2(.75*d)}" text-anchor="middle" font-size="${n2(.62*d)}" font-family="Arial,sans-serif" fill="${tx}" fill-opacity=".8">${l}</text>`}).join("");
+        let fein="";for(let k=0;k<=12;k++){const x=x0+1.7*d+k*.3625*d;fein+=`M${n2(x)} ${n2(1.05*d)}v${n2(.45*d)}`}
+        return `<g transform="translate(${n2(-12.75*d)} 0)"><rect x="${n2(-bw/2)}" y="${n2(-bh/2)}" width="${n2(bw)}" height="${n2(bh)}" rx="${n2(bh/2)}" fill="${fl}" fill-opacity="${kl?".85":"1"}" stroke="${st}" stroke-width=".3"/>${dk?"":`<rect x="${n2(-bw/2)}" y="${n2(-bh/2)}" width="${n2(bw)}" height="${n2(bh)}" rx="${n2(bh/2)}" fill="#fff" fill-opacity="${kl?".35":".25"}"/>`}
+          <text x="${n2(x0)}" y="${n2(-.55*d)}" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="${n2(fs)}" fill="${tx}">${esc(t)}</text>
+          ${inf.temp?`<text x="${n2(x0)}" y="${n2(.55*d)}" font-family="Arial,sans-serif" font-size="${n2(.6*d)}" fill="${tx}" fill-opacity=".8">${esc(inf.temp)}</text>`:""}
+          <path d="${fein}M${n2(x0+1.7*d)} ${n2(1.95*d)}H${n2(x0+6.05*d)}" stroke="${ln}" stroke-width=".14" fill="none"/>${sk}
+          <path d="M${n2(x0)} ${n2(1.05*d)}h${n2(.45*d)}v${n2(.45*d)}h-${n2(.45*d)}zM${n2(x0+.55*d)} ${n2(1.05*d)}h${n2(.45*d)}v${n2(1*d)}h-${n2(.45*d)}zM${n2(x0)} ${n2(1.6*d)}h${n2(.45*d)}v${n2(.45*d)}h-${n2(.45*d)}z" fill="${tx}"/>
+          <path d="M${n2(bw/2-1.6*d)} ${n2(-1.3*d)}l${n2(.8*d)} ${n2(.45*d)}l-${n2(.8*d)} ${n2(.45*d)}z" fill="${tx}"/></g>`})()}`;
+    const nabe=`<circle r="${n2(4.6*d)}" fill="${dk?"#16181b":"#2a2e33"}" stroke="#000" stroke-opacity=".55" stroke-width=".6"/><path d="M${n2(-4.6*d)} 0A${n2(4.6*d)} ${n2(4.6*d)} 0 0 1 ${n2(4.6*d)} 0" fill="none" stroke="#fff" stroke-opacity="${dk?".1":".25"}" stroke-width=".6"/>`;
+    vorne=`${kl?"":`<circle r="${n2(R-.5)}" fill="${dk?"#202326":"#c9ccd1"}"/>`}${F?face(F,HUB):""}<g class="lgrot">${flansch}${nabe}</g>${ans!=="stehend"?glanzKreis(R):""}`;
+    hinten=ell(D,R,`fill="${fl}" fill-opacity="${kl?".3":"1"}" stroke="${st}" stroke-width=".9"`);
+    barrel=`<path d="${bandD(0,D,HUB)}" fill="${dk?"#2c2f33":"#d5d8dc"}"${kl?' fill-opacity=".5"':""}/>`;rueck=F?band(0,D,F):""}
   else{const milch=art==="milchig",rip=art==="rippen",klar=art==="klar"||milch||rip,T=SP_FARBE[klar?"dunkel":art]||SP_FARBE.dunkel;R=17.4*d;HUB=6.2*d;F=pct>0?HUB+(15.3*d-HUB)*pct:0;D=9*w;
     const win=spLoecher(art,d);
     const disc=`M${n2(R)} 0A${n2(R)} ${n2(R)} 0 1 0 ${n2(-R)} 0A${n2(R)} ${n2(R)} 0 1 0 ${n2(R)} 0Z`;

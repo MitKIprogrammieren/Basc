@@ -251,7 +251,10 @@ window.SL_SPULE_CFG = { spuleEffekte: "aus" };
 function spuleSL(s, groesse, extra = {}) {
   if (!window.slSpule || !s) return rolle(s ? s.hex : "#9e9e9e", s ? s.besonderheiten : [], groesse);
   const e = { hersteller: s.hersteller || "", gewicht: s.gewicht || 1000, spulen: s.spulen ?? 1, reste: extra.reste || s.reste || [],
-    refills: s.refills || 0, raw: { ausfuehrung: s.ausfuehrung || "", leer_spule: extra.leer || "" }, _spuleZeigen: !!extra.leer };
+    refills: s.refills || 0, raw: { ausfuehrung: s.ausfuehrung || "", leer_spule: extra.leer || "" }, _spuleZeigen: !!extra.leer,
+    // für die Bambu-Spule: dunkle HT-Spule bei heißer Trocknung, Beschriftungsfeld mit Material und Temperatur
+    material: s.material || "", besonderheiten: s.besonderheiten || [], trocknen_c: s.trocknen_c > 0 ? s.trocknen_c : undefined,
+    duese_min: s.duese_min > 0 ? s.duese_min : null, duese_max: s.duese_max > 0 ? s.duese_max : null };
   const html = slSpule(s.hex, `rolle ${groesse}`, s.besonderheiten || [], e);
   // Die große Spule beim Wiegen bleibt eine echte Grafik, alle kleinen werden zu Bildern (Lager mit vielen Sorten lädt sonst sehr lange)
   return groesse === "rgross" ? html : spuleBild(html, `rolle ${groesse}`);

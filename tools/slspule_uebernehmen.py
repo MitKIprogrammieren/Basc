@@ -12,7 +12,7 @@ KOPF = '''/* Filamentspule aus SchichtLohn (app/index.html), übernommen für di
 (() => {
 const S = { get cfg() { return window.SL_SPULE_CFG || {}; } };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-function leerspuleArt(n) { n = String(n || "").toLowerCase(); return /polymaker|panchroma|pappe/.test(n) ? "pappe" : /bambu/.test(n) ? "klar" : /marswork/.test(n) ? "marswork" : /sunlu/.test(n) ? "lochplatte" : /tinmorry/.test(n) ? "schlitz" : /filaxix/.test(n) ? "zweifarbig" : ""; }
+function leerspuleArt(n) { n = String(n || "").toLowerCase(); return /polymaker|panchroma|pappe/.test(n) ? "pappe" : /bambu/.test(n) ? (/ht|grau|dunkel/.test(n) ? "bambu_dunkel" : ((S.cfg || {}).spuleBambu || "bambu_weiss")) : /marswork/.test(n) ? "marswork" : /sunlu/.test(n) ? "lochplatte" : /tinmorry/.test(n) ? "schlitz" : /filaxix/.test(n) ? "zweifarbig" : ""; }
 '''
 FUSS = '''
 window.slSpule = spool;
