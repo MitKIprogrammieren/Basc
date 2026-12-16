@@ -483,3 +483,6 @@ html.hochformat, html.hochformat body { height: auto; min-height: 100%; overflow
 /* Hersteller + Produktlinie + Rollenname dürfen umbrechen statt „…“ */
 #k-sub { white-space: normal; overflow: visible; line-height: 1.7; }
 #k-sub .rn { margin-left: 0; margin-right: 4px; }
+/* Einstellungen: kein waagerechter Rollbalken (zeigte sich als kleines Oval am unteren Rand) */
+.e-inhalt { overflow-x: hidden; }
+.e-inhalt::-webkit-scrollbar:horizontal { height: 0; }
