@@ -480,3 +480,6 @@ html.hochformat, html.hochformat body { height: auto; min-height: 100%; overflow
 .kx-inv .kx-knopf { min-width: 0; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; }
 #chip-leer.auto { border-style: dashed; }
 .kx-mehr { font-style: normal; opacity: .75; margin-right: 2px; }
+/* Hersteller + Produktlinie + Rollenname dürfen umbrechen statt „…“ */
+#k-sub { white-space: normal; overflow: visible; line-height: 1.7; }
+#k-sub .rn { margin-left: 0; margin-right: 4px; }

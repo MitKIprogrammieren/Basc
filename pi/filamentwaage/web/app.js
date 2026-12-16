@@ -140,7 +140,33 @@ function meldung(text, fehler = false) {
 }
 
 // ------------------------------------------------------------ Hilfen zur Sorte
-function kurzname(s) { return s.kurzname || s.summary; }
+// Anzeige-Name ohne Produktlinie („PLA Panchroma Matte Army Dark Green“ → „PLA Army Dark Green“);
+// die Linie steht als eigenes Kästchen daneben (rollenName). Daten in SchichtLohn bleiben unverändert.
+function kurzname(s) {
+  const voll = vollname(s), l = linie(s);
+  if (!l) return voll;
+  const ohne = voll.replace(l + " ", "");
+  return ohne !== voll ? ohne : voll;
+}
+function vollname(s) { return s.kurzname || s.summary; }
+const linie = (s) => (s && S.linien && S.linien[s.uid]) || "";
+// Produktlinie = Wortanfang der Farbe, den mindestens 3 Sorten desselben Herstellers und Materials teilen
+function linienErmitteln(sorten) {
+  const gruppen = {};
+  for (const s of sorten) (gruppen[`${s.hersteller}|${s.material}`] ||= []).push(s);
+  const out = {};
+  for (const g of Object.values(gruppen)) {
+    if (g.length < 3) continue;
+    for (const s of g) {
+      const w = (s.farbe || "").trim().split(/\s+/);
+      for (let k = w.length - 1; k >= 1; k--) {
+        const p = w.slice(0, k).join(" ");
+        if (g.filter((x) => (x.farbe || "").startsWith(p + " ")).length >= 3) { out[s.uid] = p; break; }
+      }
+    }
+  }
+  return out;
+}
 function unterzeile(s) { return [s.hersteller, ...s.besonderheiten.slice(0, 2)].filter(Boolean).join(" · "); }
 function restText(s) {
   if (s.spulen === 0) return "aufgebraucht";
@@ -294,7 +320,8 @@ function spuleBild(html, cls) {
   return `<span class="${cls} slb"><img src="${url}" alt="" decoding="async" draggable="false"></span>`;
 }
 /** Kleines Schildchen mit dem Namen auf der Rolle (z. B. „PolyTerra“ bei Panchroma Matte) */
-const rollenName = (s) => (s && s.rolle_name ? ` <span class="rn" title="So steht es auf der Rolle">${esc(s.rolle_name)}</span>` : "");
+const rollenName = (s) => (linie(s) ? ` <span class="rn" title="Produktlinie">${esc(linie(s))}</span>` : "")
+  + (s && s.rolle_name ? ` <span class="rn" title="So steht es auf der Rolle">${esc(s.rolle_name)}</span>` : "");
 
 // ------------------------------------------------------------ Wiegen
 function karteChips(chips) {
@@ -1809,7 +1836,7 @@ async function etikettZeichnen(nurVorschau) {
   if (!d) return;
   const f = Etikett.formatVon(d.format) || Etikett.FORMATE.expanded;
   if (!nurVorschau) {
-    $("et-titel").textContent = d.sorte === Etikett.TEST ? "Testdruck" : kurzname(d.sorte);
+    $("et-titel").textContent = d.sorte === Etikett.TEST ? "Testdruck" : vollname(d.sorte);
     const hoch = d.opt.hochkant && f.b > f.h;
     $("et-info").textContent = [`${f.b} × ${f.h} mm${hoch ? " · hochkant" : ""}`, d.sorte.ausTag ? "vom Bambu-Tag · ohne QR" : "", d.rest ? `Rest ${gramm(d.rest)}` : "",
       !S.et ? "" : S.et.bruecke ? drName(drWahl()) || "über Home Assistant" : S.et.verbindung === "datei" ? "Testmodus ohne Drucker" : S.et.adresse ? S.et.name || S.et.adresse : "kein Drucker eingestellt"].filter(Boolean).join(" · ");
@@ -1934,7 +1961,7 @@ $("et-druck").onclick = async () => {
   const r = Etikett.raster(cv);
   const so = S.etDialog.sorte;
   if (S.drListe.length) r.drucker = drWahl();
-  r.titel = so === Etikett.TEST ? "Testdruck" : [kurzname(so), so.hersteller && `(${so.hersteller})`].filter(Boolean).join(" ");
+  r.titel = so === Etikett.TEST ? "Testdruck" : [vollname(so), so.hersteller && `(${so.hersteller})`].filter(Boolean).join(" ");
   try {
     const a = await fetch("/api/etikett/drucken", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r) });
     const j = await a.json();
@@ -2122,6 +2149,7 @@ async function lagerLaden() {
     return;
   }
   S.sorten = d.sorten;
+  S.linien = linienErmitteln(d.sorten);
   if (Array.isArray(d.leerspulen)) S.leerspulen = d.leerspulen;
   if (d.leerspulen_tag && typeof d.leerspulen_tag === "object") S.leerspulenTag = d.leerspulen_tag;
   // helle Bambu-Spule (weiß/transparent) wie in den SchichtLohn-Einstellungen
