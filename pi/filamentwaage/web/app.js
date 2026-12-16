@@ -369,6 +369,7 @@ function wiegen() {
     $("k-swatch").innerHTML = spuleSL(sorte, "r34");
     $("k-name").textContent = kurzname(sorte);
     $("k-name").title = kurzname(sorte);
+    nameEinpassen();
     $("k-sub").innerHTML = esc(sorte.hersteller) + rollenName(sorte);
     const c = sorte.besonderheiten.slice(0, 2).map((b) => [b, ""]);
     c.push([`${spulenText(sorte.spulen)} im Lager`, "g"]);
@@ -387,6 +388,7 @@ function wiegen() {
     $("k-swatch").style.background = "";
     $("k-swatch").innerHTML = spuleSL({ hex: bambuHex(bambu), hersteller: "Bambu Lab", gewicht: bambu.gewicht || 1000, spulen: 1, reste: [], besonderheiten: [] }, "r34");
     $("k-name").textContent = bambu.detail || bambu.typ || "Bambu Lab";
+    nameEinpassen();
     $("k-sub").textContent = ["Bambu Lab", bambu.material_id, bambu.variante].filter(Boolean).join(" · ");
     S.vorschlag = vorschlagFuerSlot({ filament_id: bambu.material_id, hex: bambuHex(bambu) });
     const c = [[bambuHex(bambu).toUpperCase(), ""]];
@@ -403,6 +405,7 @@ function wiegen() {
     $("k-swatch").innerHTML = "";
     $("k-swatch").style.background = "var(--rand)";
     $("k-name").textContent = "Neue Spule";
+    nameEinpassen();
     $("k-sub").textContent = `UID ${tag}`;
     const ams = amsSlotFuerTag(tag);
     S.vorschlag = ams ? vorschlagFuerSlot(ams.slot) : null;
@@ -417,6 +420,7 @@ function wiegen() {
     $("k-swatch").innerHTML = "";
     $("k-swatch").style.background = "var(--rand2)";
     $("k-name").textContent = da ? "Ohne NFC-Tag" : "Waage ist leer";
+    nameEinpassen();
     $("k-sub").textContent = da ? "Sorte aus dem Lager wählen" : "Spule mit Tag auflegen";
     karteChips([]);
     S.haupt = da ? "waehlen" : "nichts";
@@ -2310,3 +2314,16 @@ function inventurFertig() {
   $("leer-dlg").classList.remove("versteckt");
 }
 $("btn-inventur").onclick = inventurDialog;
+
+// Langer Sortenname (z. B. „PLA Panchroma Matte Army Dark Green“): Schrift so weit
+// verkleinern, dass er in höchstens drei Zeilen ganz lesbar ist – nicht abschneiden.
+function nameEinpassen() {
+  const el = $("k-name");
+  if (!el) return;
+  requestAnimationFrame(() => {
+    for (const px of [17, 16, 15, 14, 13]) {
+      el.style.fontSize = px + "px";
+      if (el.scrollHeight <= el.clientHeight + 1) break;
+    }
+  });
+}

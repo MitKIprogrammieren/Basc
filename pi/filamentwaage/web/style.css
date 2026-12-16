@@ -455,7 +455,8 @@ html.hochformat, html.hochformat body { height: auto; min-height: 100%; overflow
 /* Rollenname (z. B. „PolyTerra“), Karte: Prüf-Vermerk, fast leer, zuletzt gewogen */
 .rn { display: inline-block; font-size: 11px; font-weight: 500; line-height: 1.5; padding: 0 6px; margin-left: 5px; vertical-align: 2px;
   border-radius: 6px; border: 1px solid var(--rand); background: var(--chip); color: var(--sub); white-space: nowrap; }
-#k-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#k-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  overflow-wrap: anywhere; hyphens: auto; } /* Schrift passt sich in app.js (nameEinpassen) an */
 #k-extra:empty { display: none; }
 #k-extra { margin-top: 2px; gap: 6px; }
 .karte { overflow: hidden; }
